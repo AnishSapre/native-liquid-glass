@@ -1,0 +1,54 @@
+buildscript {
+  repositories {
+    google()
+    mavenCentral()
+  }
+}
+
+def getExtOrDefault(name, defaultValue) {
+  return rootProject.ext.has(name) ? rootProject.ext.get(name) : defaultValue
+}
+
+apply plugin: "com.android.library"
+
+def agpMajor = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.tokenize('.')[0].toInteger()
+def builtInKotlin = providers.gradleProperty("android.builtInKotlin").orNull
+if (agpMajor <= 8 || (builtInKotlin != null && !builtInKotlin.toBoolean())) {
+  apply plugin: "kotlin-android"
+}
+apply plugin: "com.facebook.react"
+
+// Resolve React Native from the app, so codegen also works when this package is symlinked
+// (local development) rather than installed under the app's node_modules.
+react {
+  reactNativeDir = rootProject.file("../node_modules/react-native")
+  codegenDir = rootProject.file("../node_modules/@react-native/codegen")
+  jsRootDir = file("../src")
+}
+
+android {
+  namespace "com.nativeliquidglass"
+  compileSdkVersion getExtOrDefault("compileSdkVersion", 36)
+
+  defaultConfig {
+    minSdkVersion getExtOrDefault("minSdkVersion", 24)
+    targetSdkVersion getExtOrDefault("targetSdkVersion", 36)
+  }
+
+  lintOptions {
+    abortOnError false
+  }
+}
+
+repositories {
+  google()
+  mavenCentral()
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+  implementation "androidx.core:core:1.13.1"
+  implementation "androidx.annotation:annotation:1.9.1"
+  // OnBackPressedDispatcher, so Back closes a glass menu (React Native routes back through it).
+  implementation "androidx.activity:activity:1.9.3"
+}

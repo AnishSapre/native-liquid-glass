@@ -1,0 +1,14 @@
+node_modules/
+.DS_Store
+*.log
+*.tgz
+build/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+**/Pods/
+/example/vendor/
+/example/ios/build/
+calibration/out/
+__pycache__/
