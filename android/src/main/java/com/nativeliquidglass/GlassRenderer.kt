@@ -273,8 +273,9 @@ class GlassRenderer(val host: View) {
   private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-  // One filter for the view's lifetime: the GPU caches blurred shadows per filter object.
-  private val shadowBlur = BlurMaskFilter(8f * density, BlurMaskFilter.Blur.NORMAL)
+  // One filter per tuning value: the GPU caches blurred shadows per filter object.
+  private var shadowBlur: BlurMaskFilter? = null
+  private var shadowBlurDp = -1f
 
   private fun shapePath(w: Float, h: Float, r: Float): Path {
     path.reset()
@@ -288,9 +289,14 @@ class GlassRenderer(val host: View) {
     val save = canvas.save()
     if (Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(p)
     else @Suppress("DEPRECATION") canvas.clipPath(p, android.graphics.Region.Op.DIFFERENCE)
-    shadowPaint.color = Color.argb(if (dark) 70 else 16, 0, 0, 0)
+    val alpha = if (dark) GlassTuning.shadowDark else GlassTuning.shadowLight
+    shadowPaint.color = Color.argb((alpha * 255f).toInt().coerceIn(0, 255), 0, 0, 0)
+    if (shadowBlurDp != GlassTuning.shadowBlurDp || shadowBlur == null) {
+      shadowBlurDp = GlassTuning.shadowBlurDp
+      shadowBlur = BlurMaskFilter((shadowBlurDp * density).coerceAtLeast(0.1f), BlurMaskFilter.Blur.NORMAL)
+    }
     shadowPaint.maskFilter = shadowBlur
-    canvas.translate(0f, 2f * density)
+    canvas.translate(0f, GlassTuning.shadowOffsetDp * density)
     canvas.drawPath(p, shadowPaint)
     canvas.restoreToCount(save)
   }

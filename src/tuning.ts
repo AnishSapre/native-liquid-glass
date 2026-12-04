@@ -22,6 +22,10 @@ export type GlassTuning = {
   frostDark: number
   clearFrostLight: number
   clearFrostDark: number
+  shadowLight: number
+  shadowDark: number
+  shadowBlur: number
+  shadowOffset: number
   blur: number
   cornerExtent: number
   cornerExponent: number

@@ -18,12 +18,27 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCALE = 3  # pixels per dp after resampling
-SHAPE_PAD_DP = 3  # around each shape: rim, shadow, antialiasing
+SHAPE_PAD_DP = 6  # around each shape: rim, shadow, antialiasing (shapes are 12dp+ apart)
 
 
 def load_layout():
     with open(os.path.join(HERE, "layout.json")) as f:
         return json.load(f)
+
+
+def to_srgb(img):
+    """RGB in sRGB. Simulator screenshots usually carry a Display P3 profile and Android ones
+    are sRGB; comparing raw values would read the gamut difference as a colour error."""
+    icc = img.info.get("icc_profile")
+    img = img.convert("RGB")
+    if icc:
+        from io import BytesIO
+
+        from PIL import ImageCms
+
+        src = ImageCms.ImageCmsProfile(BytesIO(icc))
+        img = ImageCms.profileToProfile(img, src, ImageCms.createProfile("sRGB"), outputMode="RGB")
+    return img
 
 
 def find_markers(rgb):
@@ -46,7 +61,7 @@ def find_markers(rgb):
 
 def canvas_image(path, layout):
     """The canvas region of a screenshot, resampled to SCALE px per dp (float32 RGB 0..255)."""
-    img = Image.open(path).convert("RGB")
+    img = to_srgb(Image.open(path))
     rgb = np.asarray(img, dtype=np.float32)
     m = find_markers(rgb)
     W, H = layout["canvas"]["width"], layout["canvas"]["height"]

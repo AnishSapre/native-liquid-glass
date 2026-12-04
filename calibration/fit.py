@@ -41,9 +41,13 @@ STEPS = {
     "highlightDark": 0.15,
     "backLight": 0.15,
     "blur": 0.75,
+    "shadowLight": 0.03,
+    "shadowDark": 0.06,
+    "shadowBlur": 2.0,
+    "shadowOffset": 1.0,
 }
 # Values that only matter in dark mode are skipped without a dark reference.
-DARK_ONLY = {"frostDark", "highlightDark"}
+DARK_ONLY = {"frostDark", "highlightDark", "shadowDark"}
 
 
 class Fitter:

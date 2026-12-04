@@ -42,6 +42,12 @@ object GlassTuning {
   @JvmStatic var clearFrostLight = 0.02f
   @JvmStatic var clearFrostDark = 0.08f
 
+  /** The soft shadow under the glass: opacity in light / dark mode, blur and drop. */
+  @JvmStatic var shadowLight = 0.063f
+  @JvmStatic var shadowDark = 0.275f
+  @JvmStatic var shadowBlurDp = 8f
+  @JvmStatic var shadowOffsetDp = 2f
+
   /** Blur of the shared backdrop under regular glass. */
   @JvmStatic var blurDp = 1f
 
@@ -101,6 +107,10 @@ object GlassTuning {
           "frostDark" to frostDark,
           "clearFrostLight" to clearFrostLight,
           "clearFrostDark" to clearFrostDark,
+          "shadowLight" to shadowLight,
+          "shadowDark" to shadowDark,
+          "shadowBlur" to shadowBlurDp,
+          "shadowOffset" to shadowOffsetDp,
           "blur" to blurDp,
           "cornerExtent" to cornerExtent,
           "cornerExponent" to cornerExponent,
@@ -144,6 +154,10 @@ object GlassTuning {
       "frostDark" -> frostDark = v.coerceIn(0f, 1f)
       "clearFrostLight" -> clearFrostLight = v.coerceIn(0f, 1f)
       "clearFrostDark" -> clearFrostDark = v.coerceIn(0f, 1f)
+      "shadowLight" -> shadowLight = v.coerceIn(0f, 1f)
+      "shadowDark" -> shadowDark = v.coerceIn(0f, 1f)
+      "shadowBlur" -> shadowBlurDp = v.coerceIn(0f, 40f)
+      "shadowOffset" -> shadowOffsetDp = v.coerceIn(-20f, 20f)
       "blur" -> blurDp = v.coerceAtLeast(0f)
       "cornerExtent" -> cornerExtent = v.coerceIn(1f, 2f)
       "cornerExponent" -> cornerExponent = v.coerceIn(2f, 8f)
