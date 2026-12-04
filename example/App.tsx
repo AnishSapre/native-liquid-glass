@@ -177,7 +177,7 @@ const TABS = [
  */
 function useCalibrationLinks(open: (dark: boolean | null) => void) {
   useEffect(() => {
-    const handle = (url: string | null) => {
+    const handle = (url: string | null | undefined) => {
       if (!url || !url.startsWith('liquidglass://calibrate')) return
       const query = url.split('?')[1] ?? ''
       const params: Record<string, string> = {}

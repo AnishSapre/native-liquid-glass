@@ -26,34 +26,41 @@ function cellOrigin(i: number) {
 
 const hsl = (h: number, s = 85, l = 55) => `hsl(${h}, ${s}%, ${l}%)`
 
+/**
+ * n vertical bands across the cell. Absolutely placed and overlapping by 1dp: flex children
+ * get fractional widths and leave hairline seams that each platform rounds differently.
+ */
+function Bands({ n, color, children }: { n: number; color: (i: number) => string; children?: (i: number) => React.ReactNode }) {
+  const w = CELL.width / n
+  return (
+    <>
+      {Array.from({ length: n }, (_, i) => (
+        <View key={i} style={[styles.band, { left: i * w, width: w + 1, backgroundColor: color(i) }]}>
+          {children?.(i)}
+        </View>
+      ))}
+    </>
+  )
+}
+
 function Backdrop({ scene }: { scene: Scene }) {
   switch (scene) {
     case 'stripes':
-      return (
-        <View style={styles.row}>
-          {Array.from({ length: 12 }, (_, i) => (
-            <View key={i} style={[styles.fill, { backgroundColor: i % 2 ? '#111' : '#fff' }]} />
-          ))}
-        </View>
-      )
+      return <Bands n={12} color={i => (i % 2 ? '#111' : '#fff')} />
     case 'spectrum':
-      return (
-        <View style={styles.row}>
-          {Array.from({ length: 24 }, (_, i) => (
-            <View key={i} style={[styles.fill, { backgroundColor: hsl(i * 15) }]} />
-          ))}
-        </View>
-      )
+      return <Bands n={24} color={i => hsl(i * 15)} />
     case 'checker':
+      // Navy cells over a yellow ground, so any seam is the same yellow.
       return (
-        <View style={styles.fill}>
-          {Array.from({ length: 6 }, (_, r) => (
-            <View key={r} style={styles.row}>
-              {Array.from({ length: 8 }, (_, c) => (
-                <View key={c} style={[styles.fill, { backgroundColor: (r + c) % 2 ? '#1e3a8a' : '#fde047' }]} />
-              ))}
-            </View>
-          ))}
+        <View style={[styles.fill, { backgroundColor: '#fde047' }]}>
+          {Array.from({ length: 48 }, (_, k) => {
+            const r = Math.floor(k / 8)
+            const c = k % 8
+            if ((r + c) % 2 === 0) return null
+            const w = CELL.width / 8
+            const h = CELL.height / 6
+            return <View key={k} style={[styles.abs, { left: c * w, top: r * h, width: w + 0.5, height: h + 0.5, backgroundColor: '#1e3a8a' }]} />
+          })}
         </View>
       )
     case 'text':
@@ -83,13 +90,9 @@ function Backdrop({ scene }: { scene: Scene }) {
       )
     case 'dark':
       return (
-        <View style={styles.row}>
-          {Array.from({ length: 16 }, (_, i) => (
-            <View key={i} style={[styles.fill, { backgroundColor: `rgb(${i * 4}, ${i * 4}, ${i * 5})` }]}>
-              {i % 3 === 0 ? <View style={styles.dot} /> : null}
-            </View>
-          ))}
-        </View>
+        <Bands n={16} color={i => `rgb(${i * 4}, ${i * 4}, ${i * 5})`}>
+          {i => (i % 3 === 0 ? <View style={styles.dot} /> : null)}
+        </Bands>
       )
   }
 }
@@ -143,7 +146,7 @@ const styles = StyleSheet.create({
   canvas: { width: CANVAS.width, height: CANVAS.height },
   mark: { position: 'absolute', width: MARK, height: MARK, backgroundColor: '#ff00ff' },
   cell: { position: 'absolute', width: CELL.width, height: CELL.height, overflow: 'hidden' },
-  row: { flex: 1, flexDirection: 'row' },
+  band: { position: 'absolute', top: 0, bottom: 0 },
   fill: { flex: 1 },
   abs: { position: 'absolute' },
   text: { fontSize: 13, lineHeight: 17, color: '#111' },
