@@ -10,7 +10,6 @@ import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.RuntimeShader
@@ -118,7 +117,7 @@ class GlassRenderer(val host: View) {
   var frostOverride: Float? = null
 
   internal val blurPx: Float
-    get() = (blurDpOverride ?: if (variant == Variant.CLEAR) 1f else BackdropCapture.REGULAR_BLUR_DP) * density
+    get() = (blurDpOverride ?: if (variant == Variant.CLEAR) 1f else GlassTuning.blurDp) * density
 
   /** Live regular glass on Android 13+ is drawn by its window's shared sheet. */
   internal val usesSheet: Boolean
@@ -128,13 +127,24 @@ class GlassRenderer(val host: View) {
 
   internal fun frostAmount(dark: Boolean): Float =
       frostOverride ?: when {
-        variant == Variant.CLEAR -> if (dark) 0.08f else 0.02f
-        dark -> 0.18f
-        else -> 0.04f
+        variant == Variant.CLEAR -> if (dark) GlassTuning.clearFrostDark else GlassTuning.clearFrostLight
+        dark -> GlassTuning.frostDark
+        else -> GlassTuning.frostLight
       }
 
+  /**
+   * How much the glass follows the backdrop's brightness instead of the colour scheme: only
+   * regular glass that follows the system scheme, and only as much as [GlassTuning.adaptive]
+   * says (off by default: the controls on top pick their colours from [isDark], which doesn't
+   * know what the shader decided).
+   */
+  internal val adaptiveWeight: Float
+    get() =
+        if (scheme == Scheme.SYSTEM && variant == Variant.REGULAR && frostOverride == null) GlassTuning.adaptive
+        else 0f
+
   internal val refractionPx: Float
-    get() = 10f * density
+    get() = GlassTuning.refractionDp * density
 
   private var capture: Any? = null // BackdropCapture, typed loosely to keep it off old APIs
   private var layer: Any? = null // GlassLayer
@@ -259,7 +269,7 @@ class GlassRenderer(val host: View) {
   // --- shadow & fallback ------------------------------------------------------------------
 
   private val path = Path()
-  private val rect = RectF()
+  private val rimPath = Path()
   private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -268,8 +278,7 @@ class GlassRenderer(val host: View) {
 
   private fun shapePath(w: Float, h: Float, r: Float): Path {
     path.reset()
-    rect.set(0f, 0f, w, h)
-    path.addRoundRect(rect, r, r, Path.Direction.CW)
+    ContinuousCorners.addTo(path, 0f, 0f, w, h, r)
     return path
   }
 
@@ -306,8 +315,9 @@ class GlassRenderer(val host: View) {
     val hi = Color.argb(if (dark) 120 else 210, 255, 255, 255)
     val mid = Color.argb(if (dark) 18 else 40, 255, 255, 255)
     rimPaint.shader = LinearGradient(0f, 0f, w, h, intArrayOf(hi, mid, Color.argb(if (dark) 60 else 110, 255, 255, 255)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-    rect.set(stroke / 2f, stroke / 2f, w - stroke / 2f, h - stroke / 2f)
-    canvas.drawRoundRect(rect, r, r, rimPaint)
+    rimPath.reset()
+    ContinuousCorners.addTo(rimPath, stroke / 2f, stroke / 2f, w - stroke / 2f, h - stroke / 2f, r - stroke / 2f)
+    canvas.drawPath(rimPath, rimPaint)
   }
 }
 
@@ -395,7 +405,9 @@ internal class GlassLayer {
     outer.setPosition(0, 0, nw, nh)
     outline.setRoundRect(margin.toInt(), margin.toInt(), (margin + w).toInt(), (margin + h).toInt(), r)
     outer.setOutline(outline)
-    outer.clipToOutline = true
+    // The shader cuts its own (continuous-corner) shape with antialiasing; only the plain
+    // blur tier needs the outline clip (a path outline can't clip before Android 13).
+    outer.clipToOutline = shader == null
     val oc = outer.beginRecording(nw, nh)
     oc.drawRenderNode(inner)
     if (shader == null) {
@@ -417,22 +429,33 @@ internal class GlassLayer {
   }
 
   private fun setUniforms(s: RuntimeShader, g: GlassRenderer, w: Float, h: Float, r: Float, margin: Float, dark: Boolean) {
-    val density = g.host.resources.displayMetrics.density
+    GlassUniforms.setCommon(s, g.host.resources.displayMetrics.density)
     s.setFloatUniform("uSize", w, h)
     s.setFloatUniform("uOrigin", margin, margin)
     s.setFloatUniform("uRadius", r)
-    s.setFloatUniform("uRefraction", g.refractionPx)
-    s.setFloatUniform("uBevel", 14f * density)
-    s.setFloatUniform("uChroma", 0.12f)
-    s.setFloatUniform("uRimWidth", 2.5f * density)
-    s.setFloatUniform("uAmbient", 12f * density)
     s.setFloatUniform("uZoom", g.zoom)
     val t = g.tintColor
     s.setFloatUniform("uTint", Color.red(t) / 255f, Color.green(t) / 255f, Color.blue(t) / 255f, Color.alpha(t) / 255f)
-    s.setFloatUniform("uFrost", g.frostAmount(dark))
-    s.setFloatUniform("uDark", if (dark) 1f else 0f)
-    s.setFloatUniform("uHighlight", if (dark) 0.75f else 1f)
-    s.setFloatUniform("uLight", -0.53f, -0.85f)
+    s.setFloatUniform("uScheme", if (dark) 1f else 0f, g.adaptiveWeight)
+    s.setFloatUniform("uFrost", g.frostAmount(false), g.frostAmount(true))
     s.setFloatUniform("uTouch", g.touchX, g.touchY, g.touchStrength)
+  }
+}
+
+/** The uniforms both glass shaders share, from [GlassTuning] and [MotionLight]. */
+@RequiresApi(33)
+internal object GlassUniforms {
+  fun setCommon(s: RuntimeShader, density: Float) {
+    val t = GlassTuning
+    s.setFloatUniform("uRefraction", t.refractionDp * density)
+    s.setFloatUniform("uBevel", t.bevelDp * density)
+    s.setFloatUniform("uChroma", t.chroma)
+    s.setFloatUniform("uRimWidth", t.rimWidthDp * density)
+    s.setFloatUniform("uAmbient", t.ambientDp * density)
+    val light = MotionLight.current()
+    s.setFloatUniform("uLight", light[0], light[1])
+    s.setFloatUniform("uLook", t.ambientMix, t.saturation, t.lift, t.edgeDarken)
+    s.setFloatUniform("uLook2", t.innerShadow, t.highlightLight, t.highlightDark, t.backLight)
+    s.setFloatUniform("uShapeK", t.cornerExtent, t.cornerExponent, t.adaptiveLow, t.adaptiveHigh)
   }
 }

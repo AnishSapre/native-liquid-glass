@@ -38,30 +38,24 @@ internal class GlassSheet(private val density: Float) {
     val box = RectF()
     var radius = 0f
     var zoom = 1f
-    var frost = 0f
+    var frostLight = 0f
+    var frostDark = 0f
     var dark = 0f
+    var adaptive = 0f
     var tint = 0
     var touchX = 0f
     var touchY = 0f
     var touch = 0f
-    var highlight = 1f
   }
 
   private inner class Tile {
     val node = RenderNode("liquid-glass-sheet-tile")
-    val shader =
-        RuntimeShader(GlassShader.SHEET_SOURCE).apply {
-          setFloatUniform("uRefraction", 10f * density)
-          setFloatUniform("uBevel", 14f * density)
-          setFloatUniform("uChroma", 0.12f)
-          setFloatUniform("uRimWidth", 2.5f * density)
-          setFloatUniform("uLight", -0.53f, -0.85f)
-          setFloatUniform("uAmbient", 12f * density)
-        }
+    val shader = RuntimeShader(GlassShader.SHEET_SOURCE)
     val bounds = RectF()
     val shapes = ArrayList<Shape>()
     val rects = FloatArray(GlassShader.SHEET_MAX * 4)
     val shapeData = FloatArray(GlassShader.SHEET_MAX * 4)
+    val frosts = FloatArray(GlassShader.SHEET_MAX * 4)
     val tints = FloatArray(GlassShader.SHEET_MAX * 4)
     val touches = FloatArray(GlassShader.SHEET_MAX * 4)
   }
@@ -171,13 +165,14 @@ internal class GlassSheet(private val density: Float) {
       val dark = g.isDark
       s.radius = g.radiusFor(w, h) * m.mapRadius(1f)
       s.zoom = g.zoom
-      s.frost = g.frostAmount(dark)
+      s.frostLight = g.frostAmount(false)
+      s.frostDark = g.frostAmount(true)
       s.dark = if (dark) 1f else 0f
+      s.adaptive = g.adaptiveWeight
       s.tint = g.tintColor
       s.touchX = pt[0] - rootScreen[0] - s.box.left
       s.touchY = pt[1] - rootScreen[1] - s.box.top
       s.touch = g.touchStrength
-      s.highlight = if (dark) 0.75f else 1f
       shapes.add(s)
     }
   }
@@ -186,6 +181,7 @@ internal class GlassSheet(private val density: Float) {
     tile.shapes.clear()
     tile.rects.fill(0f)
     tile.shapeData.fill(0f)
+    tile.frosts.fill(0f)
     tile.tints.fill(0f)
     tile.touches.fill(0f)
     var n = 0
@@ -198,8 +194,10 @@ internal class GlassSheet(private val density: Float) {
       tile.rects[i + 3] = s.box.height()
       tile.shapeData[i] = s.radius
       tile.shapeData[i + 1] = s.zoom
-      tile.shapeData[i + 2] = s.frost
-      tile.shapeData[i + 3] = s.dark
+      tile.shapeData[i + 2] = s.dark
+      tile.shapeData[i + 3] = s.adaptive
+      tile.frosts[i] = s.frostLight
+      tile.frosts[i + 1] = s.frostDark
       tile.tints[i] = Color.red(s.tint) / 255f
       tile.tints[i + 1] = Color.green(s.tint) / 255f
       tile.tints[i + 2] = Color.blue(s.tint) / 255f
@@ -207,14 +205,15 @@ internal class GlassSheet(private val density: Float) {
       tile.touches[i] = s.touchX
       tile.touches[i + 1] = s.touchY
       tile.touches[i + 2] = s.touch
-      tile.touches[i + 3] = s.highlight
       tile.shapes.add(s)
       s.g?.let { tileOf[it] = tile }
       n++
     }
+    GlassUniforms.setCommon(tile.shader, density)
     tile.shader.setIntUniform("uCount", n)
     tile.shader.setFloatUniform("uRect", tile.rects)
     tile.shader.setFloatUniform("uShape", tile.shapeData)
+    tile.shader.setFloatUniform("uFrost", tile.frosts)
     tile.shader.setFloatUniform("uTint", tile.tints)
     tile.shader.setFloatUniform("uTouch", tile.touches)
   }

@@ -1,0 +1,53 @@
+import NativeLiquidGlassTuning from './NativeLiquidGlassTuning'
+
+/**
+ * The Android glass engine's tuning values. Lengths are in dp. Every value is optional in
+ * `setGlassTuning`; see `GlassTuning.kt` for what each one does.
+ */
+export type GlassTuning = {
+  refraction: number
+  bevel: number
+  chroma: number
+  rimWidth: number
+  ambient: number
+  ambientMix: number
+  saturation: number
+  lift: number
+  edgeDarken: number
+  innerShadow: number
+  highlightLight: number
+  highlightDark: number
+  backLight: number
+  frostLight: number
+  frostDark: number
+  clearFrostLight: number
+  clearFrostDark: number
+  blur: number
+  cornerExtent: number
+  cornerExponent: number
+  adaptive: number
+  adaptiveLow: number
+  adaptiveHigh: number
+  lightX: number
+  lightY: number
+  motionLight: number
+}
+
+/**
+ * Changes how the Android glass looks, live, for every glass view in the app. Meant for
+ * matching the glass to iOS (see `calibration/` in the repo); ship the values you settle on
+ * by calling this once at startup. Does nothing on iOS, where the glass is Apple's.
+ */
+export function setGlassTuning(values: Partial<GlassTuning>): void {
+  NativeLiquidGlassTuning?.setTuning(values)
+}
+
+/** Back to the built-in values (Android). */
+export function resetGlassTuning(): void {
+  NativeLiquidGlassTuning?.resetTuning()
+}
+
+/** The current values (Android), or null where there is no tuning (iOS). */
+export function getGlassTuning(): GlassTuning | null {
+  return (NativeLiquidGlassTuning?.getTuning() as GlassTuning | undefined) ?? null
+}

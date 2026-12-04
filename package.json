@@ -1,16 +1,17 @@
 {
   "name": "native-liquid-glass",
   "version": "0.1.0",
-  "description": "iOS 26 liquid glass on Android for React Native: a hand-built glass engine (live backdrop blur, refraction, dispersion, specular rim) and a <GlassView> to wrap anything in.",
+  "description": "iOS 26 liquid glass for React Native: Apple's own UIGlassEffect on iOS, and a hand-built twin on Android (live backdrop blur, refraction, dispersion, specular rim) tuned to match it.",
   "main": "src/index.ts",
   "react-native": "src/index.ts",
   "types": "src/index.ts",
   "source": "src/index.ts",
   "files": [
     "src",
+    "ios",
+    "*.podspec",
     "android/build.gradle",
     "android/src",
-    "react-native.config.js",
     "README.md",
     "LICENSE",
     "NOTICE"
@@ -18,6 +19,9 @@
   "keywords": [
     "react-native",
     "android",
+    "uiglasseffect",
+    "ios-26",
+    "ios",
     "liquid-glass",
     "glass",
     "blur",
@@ -42,8 +46,13 @@
   },
   "codegenConfig": {
     "name": "NativeLiquidGlassSpec",
-    "type": "components",
+    "type": "all",
     "jsSrcsDir": "src",
+    "ios": {
+      "componentProvider": {
+        "NativeLiquidGlassView": "NativeLiquidGlassView"
+      }
+    },
     "android": {
       "javaPackageName": "com.nativeliquidglass"
     }

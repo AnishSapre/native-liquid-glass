@@ -1,5 +1,7 @@
 package com.nativeliquidglass
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.RenderEffect
@@ -11,6 +13,9 @@ import android.view.ViewTreeObserver
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import androidx.annotation.RequiresApi
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import java.util.WeakHashMap
 
 /** A view that draws glass. The backdrop capture leaves these (and their subtrees) out. */
@@ -61,8 +66,33 @@ internal class BackdropCapture private constructor(val root: View) :
     clients.add(client)
     if (observer == null) {
       observer = root.viewTreeObserver.also { it.addOnPreDrawListener(this) }
+      watchLifecycle()
     }
     record()
+  }
+
+  // --- motion light: only while this window's activity is started --------------------------
+
+  private var lifecycle: Lifecycle? = null
+  private val lifecycleObserver = LifecycleEventObserver { _, event ->
+    when (event) {
+      Lifecycle.Event.ON_START -> MotionLight.start(this, root)
+      Lifecycle.Event.ON_STOP -> MotionLight.stop(this)
+      else -> Unit
+    }
+  }
+
+  private fun watchLifecycle() {
+    var ctx: Context? = root.context
+    while (ctx != null && ctx !is LifecycleOwner) ctx = (ctx as? ContextWrapper)?.baseContext
+    // Adding the observer replays ON_START if the activity is already started.
+    lifecycle = (ctx as? LifecycleOwner)?.lifecycle?.also { it.addObserver(lifecycleObserver) }
+  }
+
+  private fun unwatchLifecycle() {
+    lifecycle?.removeObserver(lifecycleObserver)
+    lifecycle = null
+    MotionLight.stop(this)
   }
 
   fun remove(client: GlassRenderer) {
@@ -71,6 +101,7 @@ internal class BackdropCapture private constructor(val root: View) :
       observer?.let { if (it.isAlive) it.removeOnPreDrawListener(this) }
       if (root.viewTreeObserver.isAlive) root.viewTreeObserver.removeOnPreDrawListener(this)
       observer = null
+      unwatchLifecycle()
       node.discardDisplayList()
       captures.remove(root)
     }
@@ -118,7 +149,7 @@ internal class BackdropCapture private constructor(val root: View) :
     bc.scale(BLUR_DOWNSCALE, BLUR_DOWNSCALE)
     bc.drawRenderNode(node)
     blurredNode.endRecording()
-    val radius = REGULAR_BLUR_DP * density * BLUR_DOWNSCALE
+    val radius = (GlassTuning.blurDp * density * BLUR_DOWNSCALE).coerceAtLeast(0.01f)
     if (radius != blurRadius) {
       blurRadius = radius
       blurredNode.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
@@ -210,8 +241,6 @@ internal class BackdropCapture private constructor(val root: View) :
           view.javaClass.name.contains("ScrollView")
 
   companion object {
-    /** Blur radius of regular glass, in dp. */
-    const val REGULAR_BLUR_DP = 1f
     const val BLUR_DOWNSCALE = 0.5f
 
     private val captures = WeakHashMap<View, BackdropCapture>()
@@ -222,5 +251,19 @@ internal class BackdropCapture private constructor(val root: View) :
       private set
 
     fun obtain(root: View): BackdropCapture = captures.getOrPut(root) { BackdropCapture(root) }
+
+    /**
+     * Redraws all live glass (after the tuning or the light changed). Glass drawn through its
+     * own layer only picks up new uniforms when its host redraws, so hosts are invalidated
+     * too, not just the windows.
+     */
+    @JvmStatic
+    fun invalidateAll() {
+      for (cap in captures.values.toList()) {
+        cap.root.invalidate()
+        for (client in cap.clients) client.host.invalidate()
+      }
+      MotionLight.update()
+    }
   }
 }
