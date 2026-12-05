@@ -213,6 +213,14 @@ function useCalibrationLinks(open: (dark: boolean | null, page: Page, glass: boo
   }, [open])
 }
 
+/** A tab's screen: built on the first visit, then kept and hidden while another is showing. */
+function Tab({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const visited = React.useRef(active)
+  if (active) visited.current = true
+  if (!visited.current) return null
+  return <View style={active ? styles.fill : styles.hidden}>{children}</View>
+}
+
 function Root() {
   const [dark, setDark] = useState(false)
   const [tab, setTab] = useState(0)
@@ -228,13 +236,17 @@ function Root() {
   return (
     <View style={[styles.fill, { backgroundColor: dark ? '#000' : '#f2f2f7' }]}>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
-      {tab === 2 ? (
-        <CalibrationScreen dark={dark} page={page} glass={glass} />
-      ) : tab === 1 ? (
-        <ControlsScreen dark={dark} setDark={setDark} />
-      ) : (
+      {/* Screens stay mounted once visited and are only hidden, like a navigator's tabs:
+          rebuilding a screen of glass on every switch is what makes switching feel late. */}
+      <Tab active={tab === 0}>
         <ButtonsScreen dark={dark} setDark={setDark} />
-      )}
+      </Tab>
+      <Tab active={tab === 1}>
+        <ControlsScreen dark={dark} setDark={setDark} />
+      </Tab>
+      <Tab active={tab === 2}>
+        <CalibrationScreen dark={dark} page={page} glass={glass} />
+      </Tab>
       <TabBar items={TABS} selectedIndex={tab} onSelect={setTab} colorScheme={dark ? 'dark' : 'light'} />
     </View>
   )
@@ -250,6 +262,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  hidden: { display: 'none' },
   card: { marginHorizontal: 16, marginBottom: 14, borderRadius: 22, padding: 18, overflow: 'hidden' },
   cardTitle: { fontSize: 30, fontWeight: '800', color: '#111' },
   stripes: { flexDirection: 'row', height: 26, marginVertical: 10 },
