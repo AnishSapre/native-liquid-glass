@@ -30,6 +30,8 @@ internal object GlassShader {
    * uLook  = ambientMix, saturation, lift, edgeDarken
    * uLook2 = innerShadow, highlightLight, highlightDark, backLight
    * uShapeK = cornerExtent, cornerExponent, adaptiveLow, adaptiveHigh
+   * uTouchK = touchLight, touchSpread, touchRim, -
+   * uLens = refractionCap, bevelCap (x the shape's half short side), lensShape, edgeBlur (px)
    */
   private const val COMMON: String =
       """
@@ -43,6 +45,8 @@ uniform float2 uLight;
 uniform float4 uLook;
 uniform float4 uLook2;
 uniform float4 uShapeK;
+uniform float4 uTouchK;
+uniform float4 uLens;
 
 const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 
@@ -71,6 +75,20 @@ float sdShape(float2 p, float2 halfSize, float2 corner) {
   return pnorm(max(q, float2(0.0)), corner.y) + min(max(q.x, q.y), 0.0) - corner.x;
 }
 
+// The backdrop blurred over a small disc of radius r (7 taps), or sharp when r is tiny. Used
+// for iOS's edge blur: clear in the middle, softer towards the rim.
+float3 soft(float2 p, float r) {
+  if (r < 0.5) {
+    return float3(content.eval(p).rgb);
+  }
+  float3 acc = float3(content.eval(p).rgb);
+  for (int i = 0; i < 6; i++) {
+    float a = float(i) * 1.0471976;
+    acc += float3(content.eval(p + r * float2(cos(a), sin(a))).rgb);
+  }
+  return acc / 7.0;
+}
+
 // Shades one pixel of a glass shape at [origin, origin + size] (shader coordinates), whose
 // signed distance there is d. scheme.x = 1 for dark glass, scheme.y = adaptive weight;
 // frost = (light, dark); touch = shape-local x, y and strength.
@@ -89,14 +107,14 @@ half4 shade(float2 coord, float2 origin, float2 size, float2 corner, float d, fl
   float nl = length(n);
   n = nl > 0.0001 ? n / nl : float2(0.0);
 
-  // 0 on the flat top of the glass, 1 at the rim; a circular bevel profile is steep at the
-  // edge. The bend is a band at the edge; the middle shows what's behind undistorted (like
-  // iOS). It scales down for small controls.
+  // 0 on the flat top of the glass, 1 at the rim. The bend is a band at the edge; the middle
+  // shows what's behind undistorted (like iOS). It scales down for small controls (the caps).
+  // lensShape 2 is a circular bevel, steep at the edge; lower values bulge further inward.
   float minHalf = min(halfSize.x, halfSize.y);
-  float bevel = max(min(uBevel, minHalf * 0.6), 1.0);
-  float refraction = min(uRefraction, minHalf * 0.45);
+  float bevel = max(min(uBevel, minHalf * uLens.y), 1.0);
+  float refraction = min(uRefraction, minHalf * uLens.x);
   float t = clamp(1.0 + d / bevel, 0.0, 1.0);
-  float profile = 1.0 - sqrt(max(1.0 - t * t, 0.0));
+  float profile = 1.0 - sqrt(max(1.0 - pow(t, uLens.z), 0.0));
 
   float2 center = origin + halfSize;
   float2 base = center + (coord - center) / zoom;
@@ -122,7 +140,9 @@ half4 shade(float2 coord, float2 origin, float2 size, float2 corner, float d, fl
   float dark = mix(scheme.x, 1.0 - smoothstep(uShapeK.z, uShapeK.w, dot(amb, LUMA)), scheme.y);
 
   half4 g = content.eval(base + disp);
-  float3 c = float3(content.eval(base + disp + dc).r, g.g, content.eval(base + disp - dc).b);
+  // Blur grows across the edge band towards the rim; the flat middle stays sharp.
+  float br = uLens.w * t * t;
+  float3 c = float3(soft(base + disp + dc, br).r, soft(base + disp, br).g, soft(base + disp - dc, br).b);
   c += (1.0 - float(g.a)) * mix(float3(0.96), float3(0.11), dark);
 
   // iOS glass picks up the colour of its surroundings, lifts the darks and makes colour more
@@ -147,9 +167,12 @@ half4 shade(float2 coord, float2 origin, float2 size, float2 corner, float d, fl
   float glow = highlight * (rimT * rimT * (0.3 + 0.7 * spec) * 0.6 + pow(t, 4.0) * spec * 0.1);
   c += glow * (1.0 - 0.35 * dark);
 
+  // Touch light: a soft glow spreading from the finger, and the rim lighting up near it.
   float2 tp = local - touch.xy;
-  float spread = min(size.x, size.y) * 0.65;
-  c += touch.z * 0.16 * exp(-dot(tp, tp) / (2.0 * spread * spread));
+  float spread = max(min(size.x, size.y) * uTouchK.y, 1.0);
+  float lit = touch.z * exp(-dot(tp, tp) / (2.0 * spread * spread));
+  c += uTouchK.x * lit;
+  c += uTouchK.z * lit * rimT * (1.0 - 0.35 * dark);
 
   c = clamp(c, 0.0, 1.0);
   return half4(half3(c) * half(coverage), half(coverage));

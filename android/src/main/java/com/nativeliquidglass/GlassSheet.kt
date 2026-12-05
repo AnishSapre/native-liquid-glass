@@ -226,9 +226,14 @@ internal class GlassSheet(private val density: Float) {
     tile.node.setPosition(b.left.toInt(), b.top.toInt(), b.left.toInt() + tw, b.top.toInt() + th)
     val c = tile.node.beginRecording(tw, th)
     c.translate(-b.left, -b.top)
-    val up = 1f / BackdropCapture.BLUR_DOWNSCALE
-    c.scale(up, up)
-    c.drawRenderNode(cap.blurredNode)
+    if (GlassTuning.sharp) {
+      // Clear glass: the full-resolution backdrop, unblurred.
+      c.drawRenderNode(cap.node)
+    } else {
+      val up = 1f / BackdropCapture.BLUR_DOWNSCALE
+      c.scale(up, up)
+      c.drawRenderNode(cap.blurredNode)
+    }
     tile.node.endRecording()
     tile.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(tile.shader, "content"))
   }

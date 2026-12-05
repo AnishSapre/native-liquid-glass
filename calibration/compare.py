@@ -42,20 +42,25 @@ def to_srgb(img):
 
 
 def find_markers(rgb):
-    """Centres (x, y) of the four magenta markers: top-left, top-right, bottom-left, bottom-right."""
+    """Centres (x, y) of the four magenta markers: top-left, top-right, bottom-left, bottom-right.
+
+    Each marker is taken as the magenta pixels closest to its corner of the screen. The scenes
+    contain near-magenta colours too (the spectrum), but always inside the canvas, so they are
+    never the outermost magenta in any direction.
+    """
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    # Loose bounds: simulator screenshots can be colour-managed (Display P3).
-    mask = (r > 190) & (g < 100) & (b > 190)
+    mask = (r > 225) & (g < 40) & (b > 225)
     ys, xs = np.nonzero(mask)
     if len(xs) < 16:
         raise ValueError("no magenta markers found: is the Calibrate tab on screen?")
-    cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+    xs = xs.astype(np.float64)
+    ys = ys.astype(np.float64)
+    reach = max(rgb.shape[:2]) * 0.02  # a marker is ~10dp; this is comfortably more
     out = []
-    for right, bottom in ((False, False), (True, False), (False, True), (True, True)):
-        sel = ((xs > cx) == right) & ((ys > cy) == bottom)
-        if sel.sum() < 4:
-            raise ValueError("found fewer than four magenta markers")
-        out.append((xs[sel].mean(), ys[sel].mean()))
+    for key in (xs + ys, -xs + ys, xs - ys, -xs - ys):  # tl, tr, bl, br: minimise
+        i = int(np.argmin(key))
+        near = (np.abs(xs - xs[i]) < reach) & (np.abs(ys - ys[i]) < reach)
+        out.append((xs[near].mean(), ys[near].mean()))
     return out
 
 

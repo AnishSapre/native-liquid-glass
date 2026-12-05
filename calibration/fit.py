@@ -27,7 +27,11 @@ STEPS = {
     "cornerExponent": 0.4,
     "cornerExtent": 0.1,
     "refraction": 3.0,
+    "refractionCap": 0.15,
     "bevel": 4.0,
+    "bevelCap": 0.1,
+    "lensShape": 0.3,
+    "edgeBlur": 2.0,
     "chroma": 0.05,
     "rimWidth": 0.75,
     "ambientMix": 0.1,
@@ -64,8 +68,16 @@ class Fitter:
         total = 0.0
         for dark, ref in self.refs:
             shot = os.path.join(OUT, f"fit-android-{'dark' if dark else 'light'}.png")
-            capture_android(shot, dark, full, self.settle)
-            total += compare(ref, shot, self.layout)["score"]
+            for attempt in range(3):
+                capture_android(shot, dark, full, self.settle)
+                try:
+                    total += compare(ref, shot, self.layout)["score"]
+                    break
+                except ValueError:
+                    # Something covered the canvas (a notification, the screen dimming): retry.
+                    if attempt == 2:
+                        raise
+                    time.sleep(2)
         self.tries += 1
         return total / len(self.refs)
 

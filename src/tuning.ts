@@ -7,6 +7,10 @@ import NativeLiquidGlassTuning from './NativeLiquidGlassTuning'
 export type GlassTuning = {
   refraction: number
   bevel: number
+  refractionCap: number
+  bevelCap: number
+  lensShape: number
+  edgeBlur: number
   chroma: number
   rimWidth: number
   ambient: number
@@ -18,6 +22,9 @@ export type GlassTuning = {
   highlightLight: number
   highlightDark: number
   backLight: number
+  touchLight: number
+  touchSpread: number
+  touchRim: number
   frostLight: number
   frostDark: number
   clearFrostLight: number

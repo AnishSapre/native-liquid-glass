@@ -14,6 +14,15 @@ object GlassTuning {
   @JvmStatic var refractionDp = 10f
   /** Width of the curved band at the edge; the middle is flat and undistorted. */
   @JvmStatic var bevelDp = 14f
+  /**
+   * Limits on the bend and the band for small shapes, as fractions of the shape's half short
+   * side, and the band's profile (2 = circular, steep at the edge; lower bulges further in).
+   */
+  @JvmStatic var refractionCap = 0.45f
+  @JvmStatic var bevelCap = 0.6f
+  @JvmStatic var lensShape = 2f
+  /** Blur at the rim, fading to none where the edge band meets the flat middle. */
+  @JvmStatic var edgeBlurDp = 0f
   /** Red / blue split at the rim, as a fraction of the refraction. */
   @JvmStatic var chroma = 0.12f
   /** Width of the specular rim line. */
@@ -36,6 +45,14 @@ object GlassTuning {
   /** Strength of the dimmer highlight on the side away from the light. */
   @JvmStatic var backLight = 0.55f
 
+  /**
+   * Light from a finger on interactive glass: glow strength, how far it spreads (x the
+   * shape's short side) and how much it lights up the rim near the finger.
+   */
+  @JvmStatic var touchLight = 0.22f
+  @JvmStatic var touchSpread = 0.9f
+  @JvmStatic var touchRim = 0.6f
+
   /** Frost (haze towards white / black) for regular and clear glass. */
   @JvmStatic var frostLight = 0.04f
   @JvmStatic var frostDark = 0.18f
@@ -48,8 +65,18 @@ object GlassTuning {
   @JvmStatic var shadowBlurDp = 8f
   @JvmStatic var shadowOffsetDp = 2f
 
-  /** Blur of the shared backdrop under regular glass. */
+  /**
+   * Blur of the shared backdrop under regular glass. Below [SHARP_BELOW] the glass samples the
+   * full-resolution backdrop with no blur at all (clear, like iOS) instead of the shared
+   * half-resolution blurred copy.
+   */
   @JvmStatic var blurDp = 1f
+  const val SHARP_BELOW = 0.5f
+
+  /** Whether regular glass samples the sharp, full-resolution backdrop. */
+  @JvmStatic
+  val sharp: Boolean
+    get() = blurDp < SHARP_BELOW
 
   /**
    * Continuous ("squircle") corners like UIKit's. The curve starts [cornerExtent] x radius from
@@ -92,6 +119,10 @@ object GlassTuning {
       linkedMapOf(
           "refraction" to refractionDp,
           "bevel" to bevelDp,
+          "refractionCap" to refractionCap,
+          "bevelCap" to bevelCap,
+          "lensShape" to lensShape,
+          "edgeBlur" to edgeBlurDp,
           "chroma" to chroma,
           "rimWidth" to rimWidthDp,
           "ambient" to ambientDp,
@@ -103,6 +134,9 @@ object GlassTuning {
           "highlightLight" to highlightLight,
           "highlightDark" to highlightDark,
           "backLight" to backLight,
+          "touchLight" to touchLight,
+          "touchSpread" to touchSpread,
+          "touchRim" to touchRim,
           "frostLight" to frostLight,
           "frostDark" to frostDark,
           "clearFrostLight" to clearFrostLight,
@@ -139,6 +173,10 @@ object GlassTuning {
     when (name) {
       "refraction" -> refractionDp = v.coerceAtLeast(0f)
       "bevel" -> bevelDp = v.coerceAtLeast(1f)
+      "refractionCap" -> refractionCap = v.coerceIn(0f, 2f)
+      "bevelCap" -> bevelCap = v.coerceIn(0.1f, 1f)
+      "lensShape" -> lensShape = v.coerceIn(0.5f, 4f)
+      "edgeBlur" -> edgeBlurDp = v.coerceIn(0f, 30f)
       "chroma" -> chroma = v
       "rimWidth" -> rimWidthDp = v.coerceAtLeast(0.1f)
       "ambient" -> ambientDp = v.coerceAtLeast(0f)
@@ -150,6 +188,9 @@ object GlassTuning {
       "highlightLight" -> highlightLight = v.coerceAtLeast(0f)
       "highlightDark" -> highlightDark = v.coerceAtLeast(0f)
       "backLight" -> backLight = v.coerceAtLeast(0f)
+      "touchLight" -> touchLight = v.coerceIn(0f, 1f)
+      "touchSpread" -> touchSpread = v.coerceIn(0.1f, 4f)
+      "touchRim" -> touchRim = v.coerceIn(0f, 2f)
       "frostLight" -> frostLight = v.coerceIn(0f, 1f)
       "frostDark" -> frostDark = v.coerceIn(0f, 1f)
       "clearFrostLight" -> clearFrostLight = v.coerceIn(0f, 1f)

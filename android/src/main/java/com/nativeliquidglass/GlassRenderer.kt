@@ -349,7 +349,7 @@ internal class GlassLayer {
   }
 
   private fun recordInner(g: GlassRenderer, cap: BackdropCapture?, w: Float, h: Float): Float {
-    val margin = ceil(g.refractionPx + g.blurPx * 2f + 2f)
+    val margin = ceil(g.refractionPx + g.blurPx * 2f + GlassTuning.edgeBlurDp * g.host.resources.displayMetrics.density + 2f)
     val nw = ceil(w + margin * 2f).toInt()
     val nh = ceil(h + margin * 2f).toInt()
 
@@ -371,7 +371,7 @@ internal class GlassLayer {
     } else if (cap != null) {
       cap.root.getLocationOnScreen(rootScreen)
       c.translate(rootScreen[0].toFloat(), rootScreen[1].toFloat())
-      if (g.variant == GlassRenderer.Variant.REGULAR && g.blurDpOverride == null) {
+      if (g.variant == GlassRenderer.Variant.REGULAR && g.blurDpOverride == null && !GlassTuning.sharp) {
         // The shared, already-blurred backdrop (half resolution).
         val up = 1f / BackdropCapture.BLUR_DOWNSCALE
         c.scale(up, up)
@@ -463,5 +463,7 @@ internal object GlassUniforms {
     s.setFloatUniform("uLook", t.ambientMix, t.saturation, t.lift, t.edgeDarken)
     s.setFloatUniform("uLook2", t.innerShadow, t.highlightLight, t.highlightDark, t.backLight)
     s.setFloatUniform("uShapeK", t.cornerExtent, t.cornerExponent, t.adaptiveLow, t.adaptiveHigh)
+    s.setFloatUniform("uTouchK", t.touchLight, t.touchSpread, t.touchRim, 0f)
+    s.setFloatUniform("uLens", t.refractionCap, t.bevelCap, t.lensShape, t.edgeBlurDp * density)
   }
 }
