@@ -11,39 +11,54 @@ import android.os.Looper
  */
 object GlassTuning {
   /** How far the backdrop bends inward at the rim. */
-  @JvmStatic var refractionDp = 10f
+  @JvmStatic var refractionDp = 47.6f
   /** Width of the curved band at the edge; the middle is flat and undistorted. */
-  @JvmStatic var bevelDp = 14f
+  @JvmStatic var bevelDp = 20.9f
   /**
    * Limits on the bend and the band for small shapes, as fractions of the shape's half short
    * side, and the band's profile (2 = circular, steep at the edge; lower bulges further in).
    */
-  @JvmStatic var refractionCap = 0.45f
-  @JvmStatic var bevelCap = 0.6f
-  @JvmStatic var lensShape = 2f
+  @JvmStatic var refractionCap = 0.94f
+  @JvmStatic var bevelCap = 0.504f
+  @JvmStatic var lensShape = 2.16f
   /** Blur at the rim, fading to none where the edge band meets the flat middle. */
   @JvmStatic var edgeBlurDp = 0f
   /** Red / blue split at the rim, as a fraction of the refraction. */
-  @JvmStatic var chroma = 0.12f
-  /** Width of the specular rim line. */
-  @JvmStatic var rimWidthDp = 2.5f
-  /** How far around the shape the surrounding colour is sampled from. */
-  @JvmStatic var ambientDp = 12f
-  /** How much of the surrounding average replaces the per-pixel backdrop (0..1). */
-  @JvmStatic var ambientMix = 0.3f
-  /** Colour boost after the lift (1 = none). */
-  @JvmStatic var saturation = 1.5f
-  /** Lift of the darks in light glass (0 = none). */
-  @JvmStatic var lift = 0.22f
-  /** Strength of the thin darker line right at the edge. */
-  @JvmStatic var edgeDarken = 0.22f
-  /** Inner shadow over the bevel on the side away from the light (the glass's thickness). */
-  @JvmStatic var innerShadow = 0.12f
-  /** Brightness of the rim highlight in light / dark glass. */
+  @JvmStatic var chroma = 0f
+  /** Width of the bright rim line, from the edge to where it has faded out. */
+  @JvmStatic var rimWidthDp = 1.25f
+  /**
+   * The light around the glass: the backdrop under a blur this wide (its sigma) is mixed in
+   * by [ambientMix] (light glass, where it is brighter) or [ambientMixDark] (dark glass,
+   * where it is darker).
+   */
+  @JvmStatic var ambientDp = 16f
+  @JvmStatic var ambientMix = 0.63f
+  @JvmStatic var ambientMixDark = 0.7f
+  /** Colour boost of light glass (1 = none). */
+  @JvmStatic var saturation = 1.76f
+  /** Light glass: out = lift + gain x colour, so black becomes [lift] and near-white clips. */
+  @JvmStatic var lift = 0.396f
+  @JvmStatic var gain = 0.635f
+  /**
+   * Dark glass: brightness b becomes darkLift + darkGain x (1 - (1 - b)^darkCurve), and colour
+   * keeps [darkSaturation] of its strength.
+   */
+  @JvmStatic var darkLift = 0.128f
+  @JvmStatic var darkGain = 0.597f
+  @JvmStatic var darkCurve = 1.61f
+  @JvmStatic var darkSaturation = 1f
+  /** Strength of the hairline dark outline around the glass (strongest on the sides). */
+  @JvmStatic var edgeDarken = 0.4f
+  /** Inner shadow over the bevel on the side away from the light (thicker-looking glass). */
+  @JvmStatic var innerShadow = 0f
+  /** Brightness of the rim line in light / dark glass (1 = as measured on iOS). */
   @JvmStatic var highlightLight = 1f
-  @JvmStatic var highlightDark = 0.75f
-  /** Strength of the dimmer highlight on the side away from the light. */
-  @JvmStatic var backLight = 0.55f
+  @JvmStatic var highlightDark = 1f
+  /** The rim line on the side away from the light, against the side facing it (light glass). */
+  @JvmStatic var backLight = 0.46f
+  /** The soft glow reaching in from the rim (1 = as measured on iOS). */
+  @JvmStatic var glow = 1f
 
   /**
    * Light from a finger on interactive glass: glow strength, how far it spreads (x the
@@ -54,23 +69,23 @@ object GlassTuning {
   @JvmStatic var touchRim = 0.6f
 
   /** Frost (haze towards white / black) for regular and clear glass. */
-  @JvmStatic var frostLight = 0.04f
-  @JvmStatic var frostDark = 0.18f
+  @JvmStatic var frostLight = 0f
+  @JvmStatic var frostDark = 0f
   @JvmStatic var clearFrostLight = 0.02f
   @JvmStatic var clearFrostDark = 0.08f
 
   /** The soft shadow under the glass: opacity in light / dark mode, blur and drop. */
-  @JvmStatic var shadowLight = 0.063f
-  @JvmStatic var shadowDark = 0.275f
-  @JvmStatic var shadowBlurDp = 8f
-  @JvmStatic var shadowOffsetDp = 2f
+  @JvmStatic var shadowLight = 0.012f
+  @JvmStatic var shadowDark = 0.012f
+  @JvmStatic var shadowBlurDp = 3f
+  @JvmStatic var shadowOffsetDp = 4f
 
   /**
    * Blur of the shared backdrop under regular glass. Below [SHARP_BELOW] the glass samples the
    * full-resolution backdrop with no blur at all (clear, like iOS) instead of the shared
    * half-resolution blurred copy.
    */
-  @JvmStatic var blurDp = 1f
+  @JvmStatic var blurDp = 0f
   const val SHARP_BELOW = 0.5f
 
   /** Whether regular glass samples the sharp, full-resolution backdrop. */
@@ -100,8 +115,8 @@ object GlassTuning {
   @JvmStatic var adaptiveHigh = 0.6f
 
   /** Direction the light comes from (screen space, pointing towards the light). */
-  @JvmStatic var lightX = -0.53f
-  @JvmStatic var lightY = -0.85f
+  @JvmStatic var lightX = 0f
+  @JvmStatic var lightY = -1f
   /** Tilting the phone swings the light, like iOS 26 highlights. 0 turns it off. */
   @JvmStatic var motionLight = 1f
 
@@ -127,6 +142,12 @@ object GlassTuning {
           "rimWidth" to rimWidthDp,
           "ambient" to ambientDp,
           "ambientMix" to ambientMix,
+          "ambientMixDark" to ambientMixDark,
+          "gain" to gain,
+          "darkLift" to darkLift,
+          "darkGain" to darkGain,
+          "darkCurve" to darkCurve,
+          "darkSaturation" to darkSaturation,
           "saturation" to saturation,
           "lift" to lift,
           "edgeDarken" to edgeDarken,
@@ -134,6 +155,7 @@ object GlassTuning {
           "highlightLight" to highlightLight,
           "highlightDark" to highlightDark,
           "backLight" to backLight,
+          "glow" to glow,
           "touchLight" to touchLight,
           "touchSpread" to touchSpread,
           "touchRim" to touchRim,
@@ -173,14 +195,20 @@ object GlassTuning {
     when (name) {
       "refraction" -> refractionDp = v.coerceAtLeast(0f)
       "bevel" -> bevelDp = v.coerceAtLeast(1f)
-      "refractionCap" -> refractionCap = v.coerceIn(0f, 2f)
+      "refractionCap" -> refractionCap = v.coerceIn(0f, 1f)
       "bevelCap" -> bevelCap = v.coerceIn(0.1f, 1f)
       "lensShape" -> lensShape = v.coerceIn(0.5f, 4f)
       "edgeBlur" -> edgeBlurDp = v.coerceIn(0f, 30f)
       "chroma" -> chroma = v
       "rimWidth" -> rimWidthDp = v.coerceAtLeast(0.1f)
-      "ambient" -> ambientDp = v.coerceAtLeast(0f)
+      "ambient" -> ambientDp = v.coerceIn(1f, 60f)
       "ambientMix" -> ambientMix = v.coerceIn(0f, 1f)
+      "ambientMixDark" -> ambientMixDark = v.coerceIn(0f, 1f)
+      "gain" -> gain = v.coerceIn(0f, 2f)
+      "darkLift" -> darkLift = v.coerceIn(0f, 1f)
+      "darkGain" -> darkGain = v.coerceIn(0f, 2f)
+      "darkCurve" -> darkCurve = v.coerceIn(0.2f, 5f)
+      "darkSaturation" -> darkSaturation = v.coerceIn(0f, 4f)
       "saturation" -> saturation = v.coerceAtLeast(0f)
       "lift" -> lift = v.coerceIn(0f, 1f)
       "edgeDarken" -> edgeDarken = v.coerceIn(0f, 1f)
@@ -188,6 +216,7 @@ object GlassTuning {
       "highlightLight" -> highlightLight = v.coerceAtLeast(0f)
       "highlightDark" -> highlightDark = v.coerceAtLeast(0f)
       "backLight" -> backLight = v.coerceAtLeast(0f)
+      "glow" -> glow = v.coerceIn(0f, 4f)
       "touchLight" -> touchLight = v.coerceIn(0f, 1f)
       "touchSpread" -> touchSpread = v.coerceIn(0.1f, 4f)
       "touchRim" -> touchRim = v.coerceIn(0f, 2f)

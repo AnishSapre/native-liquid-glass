@@ -17,7 +17,9 @@ import android.graphics.Shader
 import android.os.Build
 import android.view.View
 import androidx.annotation.RequiresApi
+import android.graphics.RectF
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.min
 
 /**
@@ -342,6 +344,9 @@ internal class GlassLayer {
   private var lastW = 0f
   private var lastH = 0f
   private val rootScreen = IntArray(2)
+  private val box = RectF()
+  private val ambient = RenderNode("liquid-glass-ambient")
+  private var hasAmbient = false
 
   /** Re-records the backdrop into the layer (same size and effect) for a new frame. */
   fun refresh(g: GlassRenderer, cap: BackdropCapture?) {
@@ -349,9 +354,13 @@ internal class GlassLayer {
   }
 
   private fun recordInner(g: GlassRenderer, cap: BackdropCapture?, w: Float, h: Float): Float {
-    val margin = ceil(g.refractionPx + g.blurPx * 2f + GlassTuning.edgeBlurDp * g.host.resources.displayMetrics.density + 2f)
+    // The lens only bends inward, so the margin just covers blur, antialiasing and the outline.
+    val dp = g.host.resources.displayMetrics.density
+    val margin = ceil(g.blurPx * 2f + GlassTuning.edgeBlurDp * dp + dp + 2f)
     val nw = ceil(w + margin * 2f).toInt()
     val nh = ceil(h + margin * 2f).toInt()
+    val k = BackdropCapture.AMBIENT_ATLAS_SCALE
+    val ambH = if (shader != null) ceil(nh * k).toInt() + 2 else 0
 
     // Map the backdrop (in screen space) into this node: undo the host's on-screen transform
     // and our own press scale, then shift by the margin.
@@ -359,11 +368,32 @@ internal class GlassLayer {
     if (g.scale != 1f) toScreen.preScale(g.scale, g.scale, w / 2f, h / 2f)
     toScreen.invert(toHost)
 
-    inner.setPosition(0, 0, nw, nh)
-    val c = inner.beginRecording(nw, nh)
+    inner.setPosition(0, 0, nw, nh + ambH)
+    val c = inner.beginRecording(nw, nh + ambH)
+    val snapshot = g.backdropSnapshot
+    // Below the backdrop, a small copy of the ambient light under the shape. Only for live
+    // glass that isn't rotated: a snapshot has none, and the copy is axis-aligned.
+    hasAmbient = false
+    if (shader != null && snapshot == null && cap != null && toScreen.rectStaysRect()) {
+      box.set(0f, 0f, w, h)
+      toScreen.mapRect(box)
+      cap.root.getLocationOnScreen(rootScreen)
+      cap.recordAmbient(ambient, box.left - rootScreen[0], box.top - rootScreen[1], box.width(), box.height())
+      val x = floor(margin * k)
+      val y = nh + 2f + floor(margin * k)
+      val aw = floor(w * k).coerceAtLeast(1f)
+      val ah = floor(h * k).coerceAtLeast(1f)
+      val save = c.save()
+      c.clipRect(x, y, x + aw, y + ah)
+      c.translate(x, y)
+      c.scale(aw / ambient.width, ah / ambient.height)
+      c.drawRenderNode(ambient)
+      c.restoreToCount(save)
+      hasAmbient = true
+    }
+    c.clipRect(0, 0, nw, nh)
     c.translate(margin, margin)
     c.concat(toHost)
-    val snapshot = g.backdropSnapshot
     if (snapshot != null) {
       c.translate(g.snapshotScreenX.toFloat(), g.snapshotScreenY.toFloat())
       c.scale(g.snapshotScale, g.snapshotScale)
@@ -445,6 +475,9 @@ internal class GlassLayer {
     s.setFloatUniform("uScheme", if (dark) 1f else 0f, g.adaptiveWeight)
     s.setFloatUniform("uFrost", g.frostAmount(false), g.frostAmount(true))
     s.setFloatUniform("uTouch", g.touchX, g.touchY, g.touchStrength)
+    val k = BackdropCapture.AMBIENT_ATLAS_SCALE
+    val nh = ceil(h + margin * 2f)
+    s.setFloatUniform("uAmb", 0f, nh + 2f, k, if (hasAmbient) 1f else 0f)
   }
 }
 
@@ -457,7 +490,6 @@ internal object GlassUniforms {
     s.setFloatUniform("uBevel", t.bevelDp * density)
     s.setFloatUniform("uChroma", t.chroma)
     s.setFloatUniform("uRimWidth", t.rimWidthDp * density)
-    s.setFloatUniform("uAmbient", t.ambientDp * density)
     val light = MotionLight.current()
     s.setFloatUniform("uLight", light[0], light[1])
     s.setFloatUniform("uLook", t.ambientMix, t.saturation, t.lift, t.edgeDarken)
@@ -465,5 +497,7 @@ internal object GlassUniforms {
     s.setFloatUniform("uShapeK", t.cornerExtent, t.cornerExponent, t.adaptiveLow, t.adaptiveHigh)
     s.setFloatUniform("uTouchK", t.touchLight, t.touchSpread, t.touchRim, 0f)
     s.setFloatUniform("uLens", t.refractionCap, t.bevelCap, t.lensShape, t.edgeBlurDp * density)
+    s.setFloatUniform("uTone", t.gain, t.darkLift, t.darkGain, t.darkCurve)
+    s.setFloatUniform("uTone2", t.darkSaturation, t.ambientMixDark, density, t.glow)
   }
 }

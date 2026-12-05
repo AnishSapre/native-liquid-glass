@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import java.util.WeakHashMap
+import kotlin.math.ceil
 
 /** A view that draws glass. The backdrop capture leaves these (and their subtrees) out. */
 interface GlassHost {
@@ -157,6 +158,34 @@ internal class BackdropCapture private constructor(val root: View) :
 
   }
 
+  /**
+   * Records the ambient light for one glass shape into [into]: the backdrop under the shape's
+   * box (root coordinates) at [AMBIENT_DOWNSCALE] of its size, under a very wide blur whose
+   * edges repeat the box's own border. Like iOS, glass spreads only the light that is under
+   * it, so content beside it never tints it.
+   */
+  fun recordAmbient(into: RenderNode, left: Float, top: Float, width: Float, height: Float) {
+    val aw = ceil(width * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
+    val ah = ceil(height * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
+    into.setPosition(0, 0, aw, ah)
+    val c = into.beginRecording(aw, ah)
+    c.scale(aw / width, ah / height)
+    c.translate(-left, -top)
+    c.drawRenderNode(node)
+    into.endRecording()
+    // RenderEffect blurs by "radius": sigma = 0.57735 x radius + 0.5.
+    val sigma = GlassTuning.ambientDp * density * AMBIENT_DOWNSCALE
+    val r = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.01f)
+    if (r != ambientRadius || ambientBlur == null) {
+      ambientRadius = r
+      ambientBlur = RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP)
+    }
+    into.setRenderEffect(ambientBlur)
+  }
+
+  private var ambientRadius = -1f
+  private var ambientBlur: RenderEffect? = null
+
   private var blurRadius = -1f
 
   private fun drawView(canvas: Canvas, view: View) {
@@ -238,10 +267,37 @@ internal class BackdropCapture private constructor(val root: View) :
 
   private fun clipsChildren(view: ViewGroup): Boolean =
       view is ScrollView || view is HorizontalScrollView || view.clipChildren ||
-          view.javaClass.name.contains("ScrollView")
+          view.javaClass.name.contains("ScrollView") || overflowHidden(view)
+
+  /**
+   * React Native views clip with `overflow: 'hidden'` in their own drawing (clipChildren stays
+   * off), so a walked-into ancestor has to be asked. Without this, content its clip hides on
+   * screen shows up behind the glass.
+   */
+  private fun overflowHidden(view: ViewGroup): Boolean {
+    val getter = overflowGetters.getOrPut(view.javaClass) {
+      try {
+        java.util.Optional.of(view.javaClass.getMethod("getOverflow"))
+      } catch (e: NoSuchMethodException) {
+        java.util.Optional.empty()
+      }
+    }
+    if (!getter.isPresent) return false
+    return try {
+      val v = getter.get().invoke(view)
+      v != null && v.toString().lowercase().let { it == "hidden" || it == "scroll" }
+    } catch (e: Exception) {
+      false
+    }
+  }
+
+  private val overflowGetters = HashMap<Class<*>, java.util.Optional<java.lang.reflect.Method>>()
 
   companion object {
     const val BLUR_DOWNSCALE = 0.5f
+    const val AMBIENT_DOWNSCALE = 0.125f
+    /** Size of the ambient copy each glass node carries below its backdrop. */
+    const val AMBIENT_ATLAS_SCALE = 0.25f
 
     private val captures = WeakHashMap<View, BackdropCapture>()
 

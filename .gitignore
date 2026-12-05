@@ -11,5 +11,6 @@ local.properties
 /example/vendor/
 /example/ios/build/
 calibration/out/
+calibration/ref/
 __pycache__/
 .venv/

@@ -6,7 +6,7 @@ import { GlassView, glassTier, setGlassTuning } from 'native-liquid-glass'
 import { Slider } from 'native-slider'
 import { SegmentedControl } from 'native-segmented-control'
 import { TabBar, useNativeTabBarHeight } from 'native-tab-bar'
-import { CalibrationScreen } from './Calibration'
+import { CalibrationScreen, PAGES, type Page } from './Calibration'
 
 const COLORS = ['#FF6B6B', '#FFD93D', '#6BCB77', '#4D96FF', '#9B5DE5', '#F15BB5', '#00BBF9', '#FEE440']
 
@@ -175,7 +175,7 @@ const TABS = [
  * liquidglass://calibrate?dark=0|1&tuning=<url-encoded JSON> opens the calibration canvas and
  * applies glass tuning (Android). calibration/fit.py drives the app this way.
  */
-function useCalibrationLinks(open: (dark: boolean | null) => void) {
+function useCalibrationLinks(open: (dark: boolean | null, page: Page, glass: boolean) => void) {
   useEffect(() => {
     const handle = (url: string | null | undefined) => {
       if (!url || !url.startsWith('liquidglass://calibrate')) return
@@ -192,7 +192,8 @@ function useCalibrationLinks(open: (dark: boolean | null) => void) {
           console.warn('calibrate: bad tuning JSON')
         }
       }
-      open(params.dark === undefined ? null : params.dark === '1')
+      const page = params.page && params.page in PAGES ? (params.page as Page) : 'a'
+      open(params.dark === undefined ? null : params.dark === '1', page, params.glass !== '0')
     }
     Linking.getInitialURL().then(handle)
     const sub = Linking.addEventListener('url', e => handle(e.url))
@@ -203,8 +204,12 @@ function useCalibrationLinks(open: (dark: boolean | null) => void) {
 function Root() {
   const [dark, setDark] = useState(false)
   const [tab, setTab] = useState(0)
-  const openCalibration = React.useCallback((d: boolean | null) => {
+  const [page, setPage] = useState<Page>('a')
+  const [glass, setGlass] = useState(true)
+  const openCalibration = React.useCallback((d: boolean | null, p: Page, g: boolean) => {
     setTab(2)
+    setPage(p)
+    setGlass(g)
     if (d !== null) setDark(d)
   }, [])
   useCalibrationLinks(openCalibration)
@@ -212,7 +217,7 @@ function Root() {
     <View style={[styles.fill, { backgroundColor: dark ? '#000' : '#f2f2f7' }]}>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
       {tab === 2 ? (
-        <CalibrationScreen dark={dark} />
+        <CalibrationScreen dark={dark} page={page} glass={glass} />
       ) : tab === 1 ? (
         <ControlsScreen dark={dark} setDark={setDark} />
       ) : (

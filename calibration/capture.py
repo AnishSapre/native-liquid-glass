@@ -25,8 +25,12 @@ IOS_BUNDLE = os.environ.get("LIQUIDGLASS_IOS_BUNDLE", "com.anishsapre.liquidglas
 SIM_BUNDLE = "org.reactjs.native.example.LiquidGlassExample"
 
 
-def canvas_url(dark=None, tuning=None):
+def canvas_url(dark=None, tuning=None, page=None, glass=True):
     q = {}
+    if page:
+        q["page"] = page
+    if not glass:
+        q["glass"] = "0"
     if dark is not None:
         q["dark"] = "1" if dark else "0"
     if tuning:
@@ -34,9 +38,9 @@ def canvas_url(dark=None, tuning=None):
     return "liquidglass://calibrate" + ("?" + urllib.parse.urlencode(q, quote_via=urllib.parse.quote) if q else "")
 
 
-def open_canvas(dark=None, tuning=None):
+def open_canvas(dark=None, tuning=None, page=None, glass=True):
     """Opens (or updates) the canvas on the Android device."""
-    url = canvas_url(dark, tuning)
+    url = canvas_url(dark, tuning, page, glass)
     # adb shell joins its arguments into one remote command line: single-quote the URL so the
     # device shell doesn't split it at '&'.
     subprocess.run(
@@ -51,10 +55,10 @@ def screenshot_android(path):
     _write(path, png)
 
 
-def capture_ios(path, dark=None, device=None, settle=6.0):
+def capture_ios(path, dark=None, device=None, settle=6.0, page=None, glass=True):
     """Opens the canvas on an iPhone (device) or the booted simulator and screenshots it."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    url = canvas_url(dark)
+    url = canvas_url(dark, None, page, glass)
     if device:
         launch = ["xcrun", "devicectl", "device", "process", "launch", "--device", device,
                   "--terminate-existing", "--payload-url", url, IOS_BUNDLE]
@@ -79,10 +83,10 @@ def _write(path, data):
         f.write(data)
 
 
-def capture_android(path, dark=None, tuning=None, settle=1.2):
+def capture_android(path, dark=None, tuning=None, settle=1.2, page=None, glass=True):
     # Keep the screen on between captures (a long fit outlasts the screen timeout).
     subprocess.run(["adb", "shell", "input keyevent KEYCODE_WAKEUP"], capture_output=True)
-    open_canvas(dark, tuning)
+    open_canvas(dark, tuning, page, glass)
     time.sleep(settle)
     screenshot_android(path)
 
@@ -94,11 +98,13 @@ def main():
     p.add_argument("--dark", action="store_true")
     p.add_argument("--tuning", help="JSON object of glass tuning values (Android)")
     p.add_argument("--device", help="iOS: a real iPhone's UDID or name (default: the booted simulator)")
+    p.add_argument("--page", choices=list("abcdefgh"), help="probe page (default: a, the scenes)")
+    p.add_argument("--no-glass", action="store_true", help="the bare backdrops, without the glass")
     p.add_argument("--settle", type=float, help="seconds to wait before the screenshot")
     args = p.parse_args()
     try:
         if args.platform == "ios":
-            capture_ios(args.out, args.dark, args.device, args.settle or 6.0)
+            capture_ios(args.out, args.dark, args.device, args.settle or 6.0, args.page, not args.no_glass)
             print(args.out)
             return
     except subprocess.CalledProcessError as e:
@@ -106,7 +112,7 @@ def main():
     else:
         tuning = json.loads(args.tuning) if args.tuning else None
         try:
-            capture_android(args.out, args.dark, tuning, args.settle or 1.2)
+            capture_android(args.out, args.dark, tuning, args.settle or 1.2, args.page, not args.no_glass)
         except subprocess.CalledProcessError as e:
             sys.exit(f"capture: {' '.join(e.cmd)} failed: {e.stderr.decode(errors='replace').strip()}")
     print(args.out)

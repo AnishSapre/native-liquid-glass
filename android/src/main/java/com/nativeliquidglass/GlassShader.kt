@@ -12,8 +12,8 @@ package com.nativeliquidglass
  *  - colour: picks up the colour around it, lifts the darks, boosts saturation, a light frost
  *    and an optional tint; optionally turns light or dark from the backdrop's brightness
  *  - specular rim: a thin bright edge line facing the light (which can follow device tilt),
- *    a dimmer one opposite, and a faint glow over the curved bevel
- *  - thickness: a darker edge line and an inner shadow on the side away from the light
+ *    a dimmer one opposite, and a soft glow reaching into the glass
+ *  - a hairline dark outline, strongest on the sides
  *  - touch light: a soft glow under the finger while pressed
  *
  * [SOURCE] shades one shape; [SHEET_SOURCE] shades up to [SHEET_MAX] shapes in one pass. Both
@@ -27,8 +27,12 @@ internal object GlassShader {
   /**
    * Globals and functions both shaders use.
    *
-   * uLook  = ambientMix, saturation, lift, edgeDarken
+   * uLook  = ambientMix (light), saturation, lift, edgeDarken
    * uLook2 = innerShadow, highlightLight, highlightDark, backLight
+   * uTone  = gain, darkLift, darkGain, darkCurve
+   * uTone2 = darkSaturation, ambientMix (dark), px per dp, glow
+   * uAmb   = the ambient copies of the backdrop in the content: x, y of where they start,
+   *          their scale against the sharp backdrop, and 1 when there are any
    * uShapeK = cornerExtent, cornerExponent, adaptiveLow, adaptiveHigh
    * uTouchK = touchLight, touchSpread, touchRim, -
    * uLens = refractionCap, bevelCap (x the shape's half short side), lensShape, edgeBlur (px)
@@ -40,13 +44,15 @@ uniform float uRefraction;
 uniform float uBevel;
 uniform float uChroma;
 uniform float uRimWidth;
-uniform float uAmbient;
 uniform float2 uLight;
 uniform float4 uLook;
 uniform float4 uLook2;
 uniform float4 uShapeK;
 uniform float4 uTouchK;
 uniform float4 uLens;
+uniform float4 uTone;
+uniform float4 uTone2;
+uniform float4 uAmb;
 
 const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 
@@ -89,6 +95,25 @@ float3 soft(float2 p, float r) {
   return acc / 7.0;
 }
 
+// The ambient light at p for the shape at [origin, origin + size]: the backdrop under the
+// shape, widely blurred. A small copy of it sits below the backdrop in the content, at the
+// shape's own position scaled down, so it is read with a bilinear filter by hand.
+float3 ambientAt(float2 p, float2 origin, float2 size, float3 neutral) {
+  float2 q = clamp((p - origin) * uAmb.z, float2(0.5), max(size * uAmb.z - float2(0.5), float2(0.5))) - float2(0.5);
+  float2 i = floor(q);
+  float2 f = q - i;
+  float2 last = max(floor(size * uAmb.z) - float2(1.0), float2(0.0));
+  float2 o = uAmb.xy + floor(origin * uAmb.z) + float2(0.5);
+  float2 i0 = min(i, last);
+  float2 i1 = min(i + float2(1.0), last);
+  half4 a = content.eval(o + i0);
+  half4 b = content.eval(o + float2(i1.x, i0.y));
+  half4 c = content.eval(o + float2(i0.x, i1.y));
+  half4 d = content.eval(o + i1);
+  float4 m = mix(mix(float4(a), float4(b), f.x), mix(float4(c), float4(d), f.x), f.y);
+  return m.rgb + (1.0 - m.a) * neutral;
+}
+
 // Shades one pixel of a glass shape at [origin, origin + size] (shader coordinates), whose
 // signed distance there is d. scheme.x = 1 for dark glass, scheme.y = adaptive weight;
 // frost = (light, dark); touch = shape-local x, y and strength.
@@ -121,51 +146,72 @@ half4 shade(float2 coord, float2 origin, float2 size, float2 corner, float d, fl
   float2 disp = -n * refraction * profile;
   float2 dc = disp * uChroma;
 
-  // The surrounding colour: one per shape (constant across it, so no streaks), from a 4 x 3
-  // grid over the shape and a little around it. A translucent backdrop (a transparent
-  // window) is settled on a neutral base.
-  float3 neutralScheme = mix(float3(0.96), float3(0.11), scheme.x);
-  float3 amb = float3(0.0);
-  float2 aLo = origin - float2(uAmbient);
-  float2 aSpan = size + float2(2.0 * uAmbient);
-  for (int ix = 0; ix < 4; ix++) {
-    for (int iy = 0; iy < 3; iy++) {
-      half4 s = content.eval(aLo + aSpan * float2((float(ix) + 0.5) / 4.0, (float(iy) + 0.5) / 3.0));
-      amb += float3(s.rgb) + (1.0 - float(s.a)) * neutralScheme;
-    }
-  }
-  amb /= 12.0;
-
   // Light or dark glass: the colour scheme, or (adaptive) the brightness of what's behind.
-  float dark = mix(scheme.x, 1.0 - smoothstep(uShapeK.z, uShapeK.w, dot(amb, LUMA)), scheme.y);
+  float3 neutralScheme = mix(float3(0.96), float3(0.11), scheme.x);
+  float dark = scheme.x;
+  if (scheme.y > 0.0) {
+    float3 mid = uAmb.w > 0.5 ? ambientAt(center, origin, size, neutralScheme) : float3(content.eval(center).rgb);
+    dark = mix(scheme.x, 1.0 - smoothstep(uShapeK.z, uShapeK.w, dot(mid, LUMA)), scheme.y);
+  }
+  float3 neutral = mix(float3(0.96), float3(0.11), dark);
 
+  // The backdrop, bent by the lens. Sharp in the middle like iOS; an optional blur grows
+  // across the edge band, and an optional red / blue split.
   half4 g = content.eval(base + disp);
-  // Blur grows across the edge band towards the rim; the flat middle stays sharp.
   float br = uLens.w * t * t;
-  float3 c = float3(soft(base + disp + dc, br).r, soft(base + disp, br).g, soft(base + disp - dc, br).b);
-  c += (1.0 - float(g.a)) * mix(float3(0.96), float3(0.11), dark);
+  float3 c;
+  if (br < 0.5 && uChroma == 0.0) {
+    c = float3(g.rgb);
+  } else {
+    c = float3(soft(base + disp + dc, br).r, soft(base + disp, br).g, soft(base + disp - dc, br).b);
+  }
+  c += (1.0 - float(g.a)) * neutral;
 
-  // iOS glass picks up the colour of its surroundings, lifts the darks and makes colour more
-  // vivid, with only a hint of frost.
-  c = mix(c, amb, uLook.x);
-  c = mix(c * (1.0 - uLook.z) + uLook.z, c * 0.85, dark);
-  c = mix(float3(dot(c, LUMA)), c, uLook.y);
+  // iOS glass spreads the light around it: the backdrop under a very wide blur is mixed in,
+  // per channel, but only where it brightens light glass (or darkens dark glass). So dark
+  // content near bright content lifts and washes out, and bright content stays crisp.
+  // It is the light under this shape only, read where the lens looks.
+  float3 amb = uAmb.w > 0.5 ? ambientAt(base + disp, origin, size, neutral) : c;
+  float3 xl = c + uLook.x * max(amb - c, float3(0.0));
+  float3 xd = c - uTone2.y * max(c - amb, float3(0.0));
+  // Light glass: more vivid, then lifted towards white. Dark glass: a curve that lifts the
+  // blacks a little and holds the whites down.
+  float ll = dot(xl, LUMA);
+  float3 cl = float3(uLook.z) + uTone.x * (float3(ll) + uLook.y * (xl - float3(ll)));
+  float ld = dot(xd, LUMA);
+  float3 cd = float3(uTone.y + uTone.z * (1.0 - pow(1.0 - clamp(ld, 0.0, 1.0), uTone.w))) + uTone2.x * (xd - float3(ld));
+  c = mix(cl, cd, dark);
   c = mix(c, mix(float3(1.0), float3(0.0), dark), mix(frost.x, frost.y, dark));
   c = mix(c, tint.rgb, tint.a);
 
+  // The rim, as measured on iOS. depth = dp in from the edge; facing = 1 where the edge
+  // faces the light, -1 opposite, 0 on the sides.
   float facing = dot(n, uLight);
-  float away = max(-facing, 0.0);
-  // The glass's thickness: a thin darker line right at the edge, where it refracts the most,
-  // and an inner shadow over the bevel, both stronger on the side away from the light.
-  c *= 1.0 - uLook.w * smoothstep(-uRimWidth * 0.45, 0.0, d) * (0.85 + 0.45 * away);
-  c *= 1.0 - uLook2.x * t * t * away;
-
-  float spec = pow(max(facing, 0.0), 1.5) + uLook2.w * pow(away, 1.5);
-  // A thin specular line right at the edge (like iOS), plus a faint glow over the bevel.
-  float rimT = clamp(1.0 + (d + uRimWidth * 0.45) / uRimWidth, 0.0, 1.0) * (1.0 - smoothstep(-uRimWidth * 0.45, 0.0, d));
+  float up = max(facing, 0.0);
+  float down = max(-facing, 0.0);
+  float dp = uTone2.z;
+  float depth = max(-d, 0.0) / dp;
+  // A bright line hugging the edge: strongest facing the light, weaker opposite, faint on the
+  // sides (dark glass: none there). Then a soft glow that reaches a few dp into the glass,
+  // and on light glass a faint wider one all round that only shows over dark content.
+  float bright = clamp(dot(c, LUMA), 0.0, 1.0);
+  float lineL = 0.11 + 0.24 * pow(up, 6.0) + 0.24 * uLook2.w * pow(down, 6.0);
+  float lineD = 0.22 * pow(abs(facing), 2.5);
+  float glowL = 0.10 * (1.0 - bright) * (1.0 - bright) * exp(-depth / 10.0) + 0.08 * up * up * exp(-depth / 4.0) + 0.04 * pow(down, 4.0) * exp(-depth / 2.3);
+  float glowD = 0.05 * pow(abs(facing), 6.0) * exp(-depth / 3.0);
+  float rimT = pow(max(1.0 - max(-d, 0.0) / uRimWidth, 0.0), 1.5);
   float highlight = mix(uLook2.y, uLook2.z, dark);
-  float glow = highlight * (rimT * rimT * (0.3 + 0.7 * spec) * 0.6 + pow(t, 4.0) * spec * 0.1);
-  c += glow * (1.0 - 0.35 * dark);
+  float shine = highlight * mix(lineL, lineD, dark) * rimT + uTone2.w * mix(glowL, glowD, dark);
+  // It adds less over a bright backdrop.
+  c += shine * (1.3 - 0.8 * bright);
+  // The inner shadow of thicker glass, on the side away from the light (off by default).
+  c *= 1.0 - uLook2.x * t * t * down;
+  // Dark glass is a touch darker towards its sides and its lit edge.
+  c *= 1.0 - dark * (0.045 * (1.0 - facing * facing) + 0.02 * up) * exp(-depth / 12.0);
+  // A hairline dark outline around the glass, sitting on its edge and just outside it,
+  // strongest on the sides where no highlight covers it.
+  float ring = uLook.w * (0.12 + 0.88 * (1.0 - facing * facing)) * max(1.0 - abs(d / dp - 0.17) / 0.4, 0.0);
+  c *= 1.0 - ring;
 
   // Touch light: a soft glow spreading from the finger, and the rim lighting up near it.
   float2 tp = local - touch.xy;
@@ -175,7 +221,7 @@ half4 shade(float2 coord, float2 origin, float2 size, float2 corner, float d, fl
   c += uTouchK.z * lit * rimT * (1.0 - 0.35 * dark);
 
   c = clamp(c, 0.0, 1.0);
-  return half4(half3(c) * half(coverage), half(coverage));
+  return half4(half3(c) * half(coverage), half(coverage + (1.0 - coverage) * ring));
 }
 """
 
@@ -200,7 +246,7 @@ half4 main(float2 coord) {
   float2 halfSize = uSize * 0.5;
   float2 corner = cornerShape(halfSize, min(uRadius, min(halfSize.x, halfSize.y)));
   float d = sdShape(coord - uOrigin - halfSize, halfSize, corner);
-  if (d >= 0.5) {
+  if (d >= 0.5 + uTone2.z * 0.6) {
     return half4(0.0);
   }
   return shade(coord, uOrigin, uSize, corner, d, uZoom, uScheme, uFrost, uTint, uTouch);
@@ -234,11 +280,12 @@ half4 main(float2 coord) {
       break;
     }
     float4 rc = uRect[i];
-    if (coord.x >= rc.x - 1.0 && coord.y >= rc.y - 1.0 && coord.x <= rc.x + rc.z + 1.0 && coord.y <= rc.y + rc.w + 1.0) {
+    float o = 1.0 + uTone2.z * 0.6;
+    if (coord.x >= rc.x - o && coord.y >= rc.y - o && coord.x <= rc.x + rc.z + o && coord.y <= rc.y + rc.w + o) {
       float2 hs = rc.zw * 0.5;
       float2 ci = cornerShape(hs, min(uShape[i].x, min(hs.x, hs.y)));
       float di = sdShape(coord - rc.xy - hs, hs, ci);
-      if (di < 0.5) {
+      if (di < 0.5 + uTone2.z * 0.6) {
         found = i;
         d = di;
         corner = ci;

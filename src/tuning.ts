@@ -15,6 +15,12 @@ export type GlassTuning = {
   rimWidth: number
   ambient: number
   ambientMix: number
+  ambientMixDark: number
+  gain: number
+  darkLift: number
+  darkGain: number
+  darkCurve: number
+  darkSaturation: number
   saturation: number
   lift: number
   edgeDarken: number
@@ -22,6 +28,7 @@ export type GlassTuning = {
   highlightLight: number
   highlightDark: number
   backLight: number
+  glow: number
   touchLight: number
   touchSpread: number
   touchRim: number

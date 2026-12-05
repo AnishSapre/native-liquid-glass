@@ -8,9 +8,10 @@ iOS 26 **liquid glass** for React Native's New Architecture, on both platforms:
 
 - **iOS:** Apple's own glass (`UIGlassEffect` in a `UIVisualEffectView`). Before iOS 26, a
   system material blur.
-- **Android:** a hand-built glass engine that copies it: a live backdrop blur, refraction
-  and chromatic dispersion at the rim, continuous ("squircle") corners, a specular rim that
-  follows the phone's tilt, and a press response. It is tuned against iOS screenshots (see
+- **Android:** a hand-built glass engine that copies it: a clear lens that bends the backdrop
+  at its rim, the lifted, more vivid colour of Apple's glass, the light it spreads from
+  bright content, continuous ("squircle") corners, a specular rim that follows the phone's
+  tilt, and a press response. Its numbers are measured from iOS screenshots (see
   [Calibration](#calibration)).
 
 It is also the Android engine behind [native-glass-button](https://github.com/AnishSapre/native-glass-button),
@@ -93,8 +94,30 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 `fit.py` writes the best values to `out/best-tuning.json`. Ship them with `setGlassTuning`
 at startup, or fold them into the defaults in `GlassTuning.kt`.
 
-Two things can only be approximated: the blur (iOS blurs in its compositor, Android with a
-`RenderEffect`), and when iOS glass flips between light and dark over changing content.
+The defaults come from measuring iOS 26 directly rather than from fitting by eye. The
+Calibrate tab has probe pages (`capture.py --page b` to `h`, and `--no-glass` for the bare
+backdrop) whose scenes each isolate one property:
+
+- **The lens.** Triangle-wave backdrops read back where each glass pixel was sampled from.
+  iOS bends the backdrop inward over a band about half the shape's short side deep, by up
+  to almost that whole half side at the edge, so the rim shows a mirrored, squeezed copy of
+  the far side. The middle is undistorted and not blurred.
+- **The colour.** Light glass is `lift + gain x colour` with the colour made about 1.76x
+  more vivid (black becomes mid grey, near-white clips to white). Dark glass follows a curve
+  that lifts black a little and holds white down to light grey.
+- **The light it spreads.** The backdrop under each shape, under a very wide blur, is mixed
+  in per colour channel, but only where it brightens light glass or darkens dark glass.
+  Dark content next to bright content washes out, while bright content stays crisp.
+- **The rim.** A bright line about 1dp wide (strongest at the top, weaker at the bottom,
+  faint at the sides), a soft glow a few dp deep, a hairline dark outline that shows at the
+  sides, and a very faint shadow below.
+
+On the calibration canvas the mean difference from iOS over the glass is about 6.6 of 255,
+most of it text and fold lines landing a fraction of a dp apart.
+
+Two things can only be approximated: iOS softens the backdrop very slightly (a fraction of
+a dp, which Android leaves sharp), and when iOS glass flips between light and dark over
+changing content.
 Adaptive light/dark is in the engine (`adaptive`), but off by default, because the controls
 drawn on the glass can't yet follow it with their label colours.
 
@@ -103,9 +126,10 @@ drawn on the glass can't yet follow it with their label colours.
 - **iOS:** a Fabric component wraps a `UIVisualEffectView` with `UIGlassEffect`; children
   go in its `contentView`, so the glass treats them as its content.
 - **Android:** Android has no backdrop sampling, so the engine records the window's view tree
-  (minus the glass) into a `RenderNode` once per frame, blurs it once at half resolution, and
-  shades every glass shape in the window in one AGSL pass. The shader does the refraction,
-  dispersion, colour, rim light and touch light; `GlassTuning.kt` holds its numbers.
+  (minus the glass) into a `RenderNode` once per frame and shades every glass shape in the
+  window in one AGSL pass, reading the sharp backdrop plus a small, widely blurred copy of
+  what is under each shape. The shader does the refraction, colour, rim light and touch
+  light; `GlassTuning.kt` holds its numbers.
 
 ## License
 
