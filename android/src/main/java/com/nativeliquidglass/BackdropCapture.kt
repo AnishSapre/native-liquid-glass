@@ -55,6 +55,11 @@ internal class BackdropCapture private constructor(val root: View) :
    * view (so N glass views cost one blur, not N). Drawn at [BLUR_DOWNSCALE] of screen size.
    */
   val blurredNode = RenderNode("liquid-glass-backdrop-blurred")
+  /**
+   * The ambient light: the backdrop at [AMBIENT_DOWNSCALE] of screen size under a moderate
+   * blur, shared by all glass.
+   */
+  val ambientNode = RenderNode("liquid-glass-backdrop-ambient")
   private val density = root.resources.displayMetrics.density
 
   /** All live regular glass in one shader pass (Android 13+). */
@@ -150,6 +155,22 @@ internal class BackdropCapture private constructor(val root: View) :
     bc.scale(BLUR_DOWNSCALE, BLUR_DOWNSCALE)
     bc.drawRenderNode(node)
     blurredNode.endRecording()
+    // The ambient light: the backdrop at ambient size under a moderate blur, once per frame.
+    // The glass shader widens it per shape (see GlassShader.ambientAt).
+    val aw = ceil(w * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
+    val ah = ceil(h * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
+    ambientNode.setPosition(0, 0, aw, ah)
+    val ac = ambientNode.beginRecording(aw, ah)
+    ac.scale(AMBIENT_DOWNSCALE, AMBIENT_DOWNSCALE)
+    ac.drawRenderNode(node)
+    ambientNode.endRecording()
+    // RenderEffect blurs by "radius": sigma = 0.57735 x radius + 0.5.
+    val sigma = GlassTuning.ambientDp * AMBIENT_PRE * density * AMBIENT_DOWNSCALE
+    val ar = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.01f)
+    if (ar != ambientRadius) {
+      ambientRadius = ar
+      ambientNode.setRenderEffect(RenderEffect.createBlurEffect(ar, ar, Shader.TileMode.CLAMP))
+    }
     val radius = (GlassTuning.blurDp * density * BLUR_DOWNSCALE).coerceAtLeast(0.01f)
     if (radius != blurRadius) {
       blurRadius = radius
@@ -159,32 +180,24 @@ internal class BackdropCapture private constructor(val root: View) :
   }
 
   /**
-   * Records the ambient light for one glass shape into [into]: the backdrop under the shape's
-   * box (root coordinates) at [AMBIENT_DOWNSCALE] of its size, under a very wide blur whose
-   * edges repeat the box's own border. Like iOS, glass spreads only the light that is under
-   * it, so content beside it never tints it.
+   * Draws the ambient copy of a root-space rectangle into [canvas] at (x, y), at
+   * [AMBIENT_ATLAS_SCALE] of its size. [scale] is how many root pixels one pixel of the
+   * destination node covers (1 unless the glass is scaled). The one reference to the ambient
+   * node per glass node matters: every reference makes Android walk the whole backdrop tree
+   * again when it syncs the frame.
    */
-  fun recordAmbient(into: RenderNode, left: Float, top: Float, width: Float, height: Float) {
-    val aw = ceil(width * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
-    val ah = ceil(height * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
-    into.setPosition(0, 0, aw, ah)
-    val c = into.beginRecording(aw, ah)
-    c.scale(aw / width, ah / height)
-    c.translate(-left, -top)
-    c.drawRenderNode(node)
-    into.endRecording()
-    // RenderEffect blurs by "radius": sigma = 0.57735 x radius + 0.5.
-    val sigma = GlassTuning.ambientDp * density * AMBIENT_DOWNSCALE
-    val r = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.01f)
-    if (r != ambientRadius || ambientBlur == null) {
-      ambientRadius = r
-      ambientBlur = RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP)
-    }
-    into.setRenderEffect(ambientBlur)
+  fun drawAmbient(canvas: Canvas, x: Float, y: Float, left: Float, top: Float, width: Float, height: Float, scale: Float = 1f) {
+    val k = AMBIENT_ATLAS_SCALE
+    val save = canvas.save()
+    canvas.clipRect(x, y, x + ceil(width * k), y + ceil(height * k))
+    canvas.translate(x, y)
+    canvas.scale(k / (AMBIENT_DOWNSCALE * scale), k / (AMBIENT_DOWNSCALE * scale))
+    canvas.translate(-left * AMBIENT_DOWNSCALE, -top * AMBIENT_DOWNSCALE)
+    canvas.drawRenderNode(ambientNode)
+    canvas.restoreToCount(save)
   }
 
   private var ambientRadius = -1f
-  private var ambientBlur: RenderEffect? = null
 
   private var blurRadius = -1f
 
@@ -296,6 +309,13 @@ internal class BackdropCapture private constructor(val root: View) :
   companion object {
     const val BLUR_DOWNSCALE = 0.5f
     const val AMBIENT_DOWNSCALE = 0.125f
+    /**
+     * The ambient blur is split in two: this share of [GlassTuning.ambientDp] is blurred once
+     * for the whole window, and the shader does the rest per shape with taps [AMBIENT_STEP] x
+     * ambientDp apart that stop at the shape's box.
+     */
+    const val AMBIENT_PRE = 0.44f
+    const val AMBIENT_STEP = 0.625f
     /** Size of the ambient copy each glass node carries below its backdrop. */
     const val AMBIENT_ATLAS_SCALE = 0.25f
 

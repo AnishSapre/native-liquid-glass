@@ -58,8 +58,6 @@ internal class GlassSheet(private val density: Float) {
     val frosts = FloatArray(GlassShader.SHEET_MAX * 4)
     val tints = FloatArray(GlassShader.SHEET_MAX * 4)
     val touches = FloatArray(GlassShader.SHEET_MAX * 4)
-    /** One per shape: the ambient light under it (see BackdropCapture.recordAmbient). */
-    val ambient = ArrayList<RenderNode>()
   }
 
   private val tiles = ArrayList<Tile>() // pool: a RuntimeShader compiles once
@@ -221,8 +219,8 @@ internal class GlassSheet(private val density: Float) {
   }
 
   /**
-   * A tile's input: the backdrop under the tile and, below it, a small copy of each shape's
-   * ambient light at the shape's own position (at [BackdropCapture.AMBIENT_ATLAS_SCALE]).
+   * A tile's input: the backdrop under the tile and, below it, a small copy of the ambient
+   * (blurred) backdrop for the same area (at [BackdropCapture.AMBIENT_ATLAS_SCALE]).
    */
   private fun recordTile(tile: Tile, cap: BackdropCapture) {
     val b = tile.bounds
@@ -232,22 +230,7 @@ internal class GlassSheet(private val density: Float) {
     val ah = ceil(th * k).toInt() + 2
     tile.node.setPosition(b.left.toInt(), b.top.toInt(), b.left.toInt() + tw, b.top.toInt() + th + ah)
     val c = tile.node.beginRecording(tw, th + ah)
-    while (tile.ambient.size < tile.shapes.size) tile.ambient.add(RenderNode("liquid-glass-ambient"))
-    for ((i, s) in tile.shapes.withIndex()) {
-      val node = tile.ambient[i]
-      cap.recordAmbient(node, s.box.left, s.box.top, s.box.width(), s.box.height())
-      // Whole texels, where the shader looks for them.
-      val x = floor((s.box.left - b.left) * k)
-      val y = th + 2f + floor((s.box.top - b.top) * k)
-      val w = floor(s.box.width() * k).coerceAtLeast(1f)
-      val h = floor(s.box.height() * k).coerceAtLeast(1f)
-      val save = c.save()
-      c.clipRect(x, y, x + w, y + h)
-      c.translate(x, y)
-      c.scale(w / node.width, h / node.height)
-      c.drawRenderNode(node)
-      c.restoreToCount(save)
-    }
+    cap.drawAmbient(c, 0f, th + 2f, b.left, b.top, tw.toFloat(), th.toFloat())
     c.clipRect(0, 0, tw, th)
     c.translate(-b.left, -b.top)
     if (GlassTuning.sharp) {

@@ -31,8 +31,8 @@ internal object GlassShader {
    * uLook2 = innerShadow, highlightLight, highlightDark, backLight
    * uTone  = gain, darkLift, darkGain, darkCurve
    * uTone2 = darkSaturation, ambientMix (dark), px per dp, glow
-   * uAmb   = the ambient copies of the backdrop in the content: x, y of where they start,
-   *          their scale against the sharp backdrop, and 1 when there are any
+   * uAmb   = the ambient copy of the backdrop in the content: x, y of where it starts, its
+   *          scale against the sharp backdrop, and 1 when there is one; uAmbStep = tap spacing
    * uShapeK = cornerExtent, cornerExponent, adaptiveLow, adaptiveHigh
    * uTouchK = touchLight, touchSpread, touchRim, -
    * uLens = refractionCap, bevelCap (x the shape's half short side), lensShape, edgeBlur (px)
@@ -53,6 +53,7 @@ uniform float4 uLens;
 uniform float4 uTone;
 uniform float4 uTone2;
 uniform float4 uAmb;
+uniform float uAmbStep;
 
 const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 
@@ -96,22 +97,25 @@ float3 soft(float2 p, float r) {
 }
 
 // The ambient light at p for the shape at [origin, origin + size]: the backdrop under the
-// shape, widely blurred. A small copy of it sits below the backdrop in the content, at the
-// shape's own position scaled down, so it is read with a bilinear filter by hand.
+// shape, very widely blurred. A small, moderately blurred copy of the backdrop sits below it
+// in the content; a 5 x 5 grid of taps widens that blur, and the taps stop at the shape's
+// box, so only light from under the glass counts (as on iOS).
 float3 ambientAt(float2 p, float2 origin, float2 size, float3 neutral) {
-  float2 q = clamp((p - origin) * uAmb.z, float2(0.5), max(size * uAmb.z - float2(0.5), float2(0.5))) - float2(0.5);
-  float2 i = floor(q);
-  float2 f = q - i;
-  float2 last = max(floor(size * uAmb.z) - float2(1.0), float2(0.0));
-  float2 o = uAmb.xy + floor(origin * uAmb.z) + float2(0.5);
-  float2 i0 = min(i, last);
-  float2 i1 = min(i + float2(1.0), last);
-  half4 a = content.eval(o + i0);
-  half4 b = content.eval(o + float2(i1.x, i0.y));
-  half4 c = content.eval(o + float2(i0.x, i1.y));
-  half4 d = content.eval(o + i1);
-  float4 m = mix(mix(float4(a), float4(b), f.x), mix(float4(c), float4(d), f.x), f.y);
-  return m.rgb + (1.0 - m.a) * neutral;
+  float2 lo = origin + float2(1.0);
+  float2 hi = max(origin + size - float2(1.0), lo);
+  float3 acc = float3(0.0);
+  float total = 0.0;
+  for (int j = -2; j <= 2; j++) {
+    for (int i = -2; i <= 2; i++) {
+      float2 o = float2(float(i), float(j));
+      float w = exp(-0.238 * dot(o, o));
+      float2 q = clamp(p + o * uAmbStep, lo, hi);
+      half4 s = content.eval(uAmb.xy + q * uAmb.z);
+      acc += w * (float3(s.rgb) + (1.0 - float(s.a)) * neutral);
+      total += w;
+    }
+  }
+  return acc / total;
 }
 
 // Shades one pixel of a glass shape at [origin, origin + size] (shader coordinates), whose

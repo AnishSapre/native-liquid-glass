@@ -161,7 +161,7 @@ class GlassRenderer(val host: View) {
       android.view.ViewTreeObserver.OnPreDrawListener {
         if (Build.VERSION.SDK_INT >= 31) {
           hostToScreen(frameTransform)
-          if (frameTransform != lastTransform) host.invalidate()
+          if (visible && frameTransform != lastTransform) host.invalidate()
         }
         true
       }
@@ -194,7 +194,9 @@ class GlassRenderer(val host: View) {
    * changes, and re-recording it doesn't invalidate any view, so this can't loop.)
    */
   internal fun onBackdropFrame() {
-    if (Build.VERSION.SDK_INT < 31) return
+    // Hidden glass (an idle slider thumb or selection pill) never draws, so it would never
+    // record where it is and would redraw the whole window on every frame, forever.
+    if (Build.VERSION.SDK_INT < 31 || !visible) return
     hostToScreen(frameTransform)
     val cap = capture as? BackdropCapture
     val inSheet = Build.VERSION.SDK_INT >= 33 && cap?.sheet?.contains(this) == true
@@ -345,7 +347,6 @@ internal class GlassLayer {
   private var lastH = 0f
   private val rootScreen = IntArray(2)
   private val box = RectF()
-  private val ambient = RenderNode("liquid-glass-ambient")
   private var hasAmbient = false
 
   /** Re-records the backdrop into the layer (same size and effect) for a new frame. */
@@ -371,24 +372,14 @@ internal class GlassLayer {
     inner.setPosition(0, 0, nw, nh + ambH)
     val c = inner.beginRecording(nw, nh + ambH)
     val snapshot = g.backdropSnapshot
-    // Below the backdrop, a small copy of the ambient light under the shape. Only for live
-    // glass that isn't rotated: a snapshot has none, and the copy is axis-aligned.
+    // Below the backdrop, a small copy of the ambient (blurred) backdrop. Only for live glass
+    // that isn't rotated: a snapshot has none, and the copy is axis-aligned.
     hasAmbient = false
     if (shader != null && snapshot == null && cap != null && toScreen.rectStaysRect()) {
-      box.set(0f, 0f, w, h)
+      box.set(-margin, -margin, w + margin, h + margin)
       toScreen.mapRect(box)
       cap.root.getLocationOnScreen(rootScreen)
-      cap.recordAmbient(ambient, box.left - rootScreen[0], box.top - rootScreen[1], box.width(), box.height())
-      val x = floor(margin * k)
-      val y = nh + 2f + floor(margin * k)
-      val aw = floor(w * k).coerceAtLeast(1f)
-      val ah = floor(h * k).coerceAtLeast(1f)
-      val save = c.save()
-      c.clipRect(x, y, x + aw, y + ah)
-      c.translate(x, y)
-      c.scale(aw / ambient.width, ah / ambient.height)
-      c.drawRenderNode(ambient)
-      c.restoreToCount(save)
+      cap.drawAmbient(c, 0f, nh + 2f, box.left - rootScreen[0], box.top - rootScreen[1], nw.toFloat(), nh.toFloat(), box.width() / nw)
       hasAmbient = true
     }
     c.clipRect(0, 0, nw, nh)
@@ -499,5 +490,6 @@ internal object GlassUniforms {
     s.setFloatUniform("uLens", t.refractionCap, t.bevelCap, t.lensShape, t.edgeBlurDp * density)
     s.setFloatUniform("uTone", t.gain, t.darkLift, t.darkGain, t.darkCurve)
     s.setFloatUniform("uTone2", t.darkSaturation, t.ambientMixDark, density, t.glow)
+    s.setFloatUniform("uAmbStep", t.ambientDp * BackdropCapture.AMBIENT_STEP * density)
   }
 }
