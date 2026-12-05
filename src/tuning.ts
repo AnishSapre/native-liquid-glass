@@ -49,6 +49,8 @@ export type GlassTuning = {
   lightX: number
   lightY: number
   motionLight: number
+  /** 1 = efficient glass (see `setGlassQuality`), 0 = full. */
+  efficient: number
 }
 
 /**
@@ -68,4 +70,28 @@ export function resetGlassTuning(): void {
 /** The current values (Android), or null where there is no tuning (iOS). */
 export function getGlassTuning(): GlassTuning | null {
   return (NativeLiquidGlassTuning?.getTuning() as GlassTuning | undefined) ?? null
+}
+
+/**
+ * How much the Android glass does:
+ *
+ * - `'full'` (the default): everything, including the light the glass spreads from bright
+ *   content under it and the highlight that follows the phone's tilt.
+ * - `'efficient'`: the same lens, colour and rim, without those two. It reads what is behind
+ *   the glass once per frame instead of twice, which takes roughly a third off the cost of
+ *   every frame, and it stops redrawing while the phone is only being held.
+ *
+ * Applies to every glass view in the app, live. Does nothing on iOS, where the glass is
+ * Apple's and is drawn by the system.
+ */
+export type GlassQuality = 'full' | 'efficient'
+
+export function setGlassQuality(quality: GlassQuality): void {
+  NativeLiquidGlassTuning?.setTuning({ efficient: quality === 'efficient' ? 1 : 0 })
+}
+
+/** The current quality (Android), or null where it does not apply (iOS). */
+export function getGlassQuality(): GlassQuality | null {
+  const t = getGlassTuning()
+  return t ? (t.efficient >= 0.5 ? 'efficient' : 'full') : null
 }

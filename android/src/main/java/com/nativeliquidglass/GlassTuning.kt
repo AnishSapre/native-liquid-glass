@@ -120,6 +120,17 @@ object GlassTuning {
   /** Tilting the phone swings the light, like iOS 26 highlights. 0 turns it off. */
   @JvmStatic var motionLight = 1f
 
+  /**
+   * 1 = efficient glass, for phones that struggle with the full one: no ambient light (the
+   * backdrop is read once per frame instead of twice) and no tilt-following highlight (no
+   * redraws while the phone is merely held). The lens, colour and rim stay. 0 = full.
+   */
+  @JvmStatic var efficient = 0f
+
+  @JvmStatic
+  val isEfficient: Boolean
+    get() = efficient >= 0.5f
+
   /** Bumped on every change, so caches keyed on the tuning know to refresh. */
   @Volatile
   @JvmStatic
@@ -176,6 +187,7 @@ object GlassTuning {
           "lightX" to lightX,
           "lightY" to lightY,
           "motionLight" to motionLight,
+          "efficient" to efficient,
       )
 
   /** Sets the named values (unknown names are ignored) and redraws. */
@@ -237,6 +249,7 @@ object GlassTuning {
       "lightX" -> lightX = v
       "lightY" -> lightY = v
       "motionLight" -> motionLight = v.coerceIn(0f, 2f)
+      "efficient" -> efficient = if (v >= 0.5f) 1f else 0f
     }
   }
 

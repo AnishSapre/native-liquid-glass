@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Linking, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GlassButton } from 'native-glass-button'
-import { GlassView, glassTier, setGlassTuning } from 'native-liquid-glass'
+import { GlassView, getGlassQuality, glassTier, setGlassQuality, setGlassTuning, type GlassQuality } from 'native-liquid-glass'
 import { Slider } from 'native-slider'
 import { SegmentedControl } from 'native-segmented-control'
 import { TabBar, useNativeTabBarHeight } from 'native-tab-bar'
@@ -40,6 +40,7 @@ function ButtonsScreen({ dark, setDark }: ScreenProps) {
   const [likes, setLikes] = useState(0)
   const [loading, setLoading] = useState(false)
   const [lastMenu, setLastMenu] = useState('none')
+  const [quality, setQuality] = useState<GlassQuality>(() => getGlassQuality() ?? 'full')
   const scheme = dark ? 'dark' : 'light'
 
   return (
@@ -51,7 +52,18 @@ function ButtonsScreen({ dark, setDark }: ScreenProps) {
       {/* Top bar: icon buttons, like an iOS 26 navigation bar. */}
       <View style={[styles.topBar, { top: insets.top + 8 }]}>
         <GlassButton systemImage="chevron.left" colorScheme={scheme} style={styles.icon} onPress={() => setDark(d => !d)} />
-        <GlassButton title="Edit" colorScheme={scheme} autoWidth style={styles.pill} onPress={() => {}} />
+        {/* Switches the Android glass between full and efficient (see setGlassQuality). */}
+        <GlassButton
+          title={quality === 'efficient' ? 'Efficient' : 'Full'}
+          colorScheme={scheme}
+          autoWidth
+          style={styles.pill}
+          onPress={() => {
+            const next = quality === 'efficient' ? 'full' : 'efficient'
+            setGlassQuality(next)
+            setQuality(next)
+          }}
+        />
         <View style={styles.fill} />
         <GlassButton
           systemImage="heart.fill"
@@ -94,7 +106,7 @@ function ButtonsScreen({ dark, setDark }: ScreenProps) {
       {/* A glass panel with React Native content inside. */}
       <GlassView colorScheme={scheme} cornerRadius={28} interactive style={[styles.panel, { bottom: tabBar + 88 }]}>
         <Text style={[styles.panelText, { color: dark ? '#fff' : '#111' }]}>
-          Tier: {glassTier} · likes {likes} · menu: {lastMenu}
+          Tier: {glassTier} · {quality} · likes {likes} · menu: {lastMenu}
         </Text>
         <Text style={[styles.panelSub, { color: dark ? '#ccc' : '#444' }]}>Tap the back arrow to toggle dark mode</Text>
       </GlassView>

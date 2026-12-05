@@ -76,7 +76,7 @@ internal object MotionLight : SensorEventListener {
 
   /** Re-checks whether to listen (also after [GlassTuning.motionLight] changes). */
   fun update() {
-    val want = active.isNotEmpty() && GlassTuning.motionLight != 0f
+    val want = active.isNotEmpty() && GlassTuning.motionLight != 0f && !GlassTuning.isEfficient
     if (want == listening) return
     val m = manager ?: return
     if (want) {

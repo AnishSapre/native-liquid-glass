@@ -117,7 +117,8 @@ internal class BackdropCapture private constructor(val root: View) :
     if (recording) return true
     record()
     if (android.os.Build.VERSION.SDK_INT >= 33) sheet?.update(this, clients)
-    val needSharp = clients.any { !it.usesSheet }
+    // Hidden glass draws nothing, so it must not force the backdrop into its own layer.
+    val needSharp = clients.any { it.visible && !it.usesSheet }
     if (needSharp != sharpLayer) {
       sharpLayer = needSharp
       node.setUseCompositingLayer(needSharp, null)
@@ -156,20 +157,23 @@ internal class BackdropCapture private constructor(val root: View) :
     bc.drawRenderNode(node)
     blurredNode.endRecording()
     // The ambient light: the backdrop at ambient size under a moderate blur, once per frame.
-    // The glass shader widens it per shape (see GlassShader.ambientAt).
-    val aw = ceil(w * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
-    val ah = ceil(h * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
-    ambientNode.setPosition(0, 0, aw, ah)
-    val ac = ambientNode.beginRecording(aw, ah)
-    ac.scale(AMBIENT_DOWNSCALE, AMBIENT_DOWNSCALE)
-    ac.drawRenderNode(node)
-    ambientNode.endRecording()
-    // RenderEffect blurs by "radius": sigma = 0.57735 x radius + 0.5.
-    val sigma = GlassTuning.ambientDp * AMBIENT_PRE * density * AMBIENT_DOWNSCALE
-    val ar = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.01f)
-    if (ar != ambientRadius) {
-      ambientRadius = ar
-      ambientNode.setRenderEffect(RenderEffect.createBlurEffect(ar, ar, Shader.TileMode.CLAMP))
+    // The glass shader widens it per shape (see GlassShader.ambientAt). Efficient glass does
+    // without: reading the backdrop a second time costs about as much as the glass itself.
+    if (!GlassTuning.isEfficient) {
+      val aw = ceil(w * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
+      val ah = ceil(h * AMBIENT_DOWNSCALE).toInt().coerceAtLeast(1)
+      ambientNode.setPosition(0, 0, aw, ah)
+      val ac = ambientNode.beginRecording(aw, ah)
+      ac.scale(AMBIENT_DOWNSCALE, AMBIENT_DOWNSCALE)
+      ac.drawRenderNode(node)
+      ambientNode.endRecording()
+      // RenderEffect blurs by "radius": sigma = 0.57735 x radius + 0.5.
+      val sigma = GlassTuning.ambientDp * AMBIENT_PRE * density * AMBIENT_DOWNSCALE
+      val ar = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.01f)
+      if (ar != ambientRadius) {
+        ambientRadius = ar
+        ambientNode.setRenderEffect(RenderEffect.createBlurEffect(ar, ar, Shader.TileMode.CLAMP))
+      }
     }
     val radius = (GlassTuning.blurDp * density * BLUR_DOWNSCALE).coerceAtLeast(0.01f)
     if (radius != blurRadius) {

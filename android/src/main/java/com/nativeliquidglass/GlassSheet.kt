@@ -227,10 +227,11 @@ internal class GlassSheet(private val density: Float) {
     val tw = b.width().toInt()
     val th = b.height().toInt()
     val k = BackdropCapture.AMBIENT_ATLAS_SCALE
-    val ah = ceil(th * k).toInt() + 2
+    val ah = if (GlassTuning.isEfficient) 0 else ceil(th * k).toInt() + 2
     tile.node.setPosition(b.left.toInt(), b.top.toInt(), b.left.toInt() + tw, b.top.toInt() + th + ah)
     val c = tile.node.beginRecording(tw, th + ah)
-    cap.drawAmbient(c, 0f, th + 2f, b.left, b.top, tw.toFloat(), th.toFloat())
+    val ambient = !GlassTuning.isEfficient
+    if (ambient) cap.drawAmbient(c, 0f, th + 2f, b.left, b.top, tw.toFloat(), th.toFloat())
     c.clipRect(0, 0, tw, th)
     c.translate(-b.left, -b.top)
     if (GlassTuning.sharp) {
@@ -242,7 +243,7 @@ internal class GlassSheet(private val density: Float) {
       c.drawRenderNode(cap.blurredNode)
     }
     tile.node.endRecording()
-    tile.shader.setFloatUniform("uAmb", 0f, th + 2f, k, 1f)
+    tile.shader.setFloatUniform("uAmb", 0f, th + 2f, k, if (ambient) 1f else 0f)
     tile.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(tile.shader, "content"))
   }
 }

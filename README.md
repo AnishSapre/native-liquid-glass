@@ -59,6 +59,29 @@ import { GlassView } from 'native-liquid-glass'
 Also exported: `glassTier` (`'system' | 'material' | 'full' | 'blur' | 'frosted' | 'none'`),
 `isAvailable`, `hasNativeLiquidGlass`, and the tuning functions below.
 
+## Full and efficient glass (Android)
+
+On iOS the glass is drawn by the system, outside your app. On Android the engine has to
+re-read what is behind the glass and run a shader over it inside the app whenever anything
+moves, so it has a real per-frame cost. There are two levels:
+
+```ts
+import { setGlassQuality } from 'native-liquid-glass'
+
+setGlassQuality('efficient') // or 'full', the default
+```
+
+- **`full`:** everything, including the light the glass spreads from bright content under
+  it and the highlight that follows the phone's tilt.
+- **`efficient`:** the same lens, colour and rim, without those two. It reads the backdrop
+  once per frame instead of twice and doesn't redraw while the phone is only being held.
+  On a mid-range phone (Galaxy M33) it took about a third off the render work per frame
+  while scrolling under a screen full of glass.
+
+It applies to every glass view in the app and can be switched live; the example app's top
+bar has a button for it. Glass that isn't moving and has nothing moving behind it costs
+nothing in either mode.
+
 ## Calibration
 
 The Android glass can't be Apple's (that is closed and lives in Apple's frameworks), so it

@@ -281,9 +281,22 @@ class GlassRenderer(val host: View) {
   private var shadowBlur: BlurMaskFilter? = null
   private var shadowBlurDp = -1f
 
+  private var pathW = -1f
+  private var pathH = -1f
+  private var pathR = -1f
+
+  /**
+   * The shape's outline. Rebuilt only when the size changes: the GPU caches a blurred shadow
+   * by the path's identity, and a path rebuilt every frame would blur and upload it again.
+   */
   private fun shapePath(w: Float, h: Float, r: Float): Path {
-    path.reset()
-    ContinuousCorners.addTo(path, 0f, 0f, w, h, r)
+    if (w != pathW || h != pathH || r != pathR) {
+      pathW = w
+      pathH = h
+      pathR = r
+      path.reset()
+      ContinuousCorners.addTo(path, 0f, 0f, w, h, r)
+    }
     return path
   }
 
@@ -361,7 +374,8 @@ internal class GlassLayer {
     val nw = ceil(w + margin * 2f).toInt()
     val nh = ceil(h + margin * 2f).toInt()
     val k = BackdropCapture.AMBIENT_ATLAS_SCALE
-    val ambH = if (shader != null) ceil(nh * k).toInt() + 2 else 0
+    val wantAmbient = shader != null && !GlassTuning.isEfficient
+    val ambH = if (wantAmbient) ceil(nh * k).toInt() + 2 else 0
 
     // Map the backdrop (in screen space) into this node: undo the host's on-screen transform
     // and our own press scale, then shift by the margin.
@@ -375,7 +389,7 @@ internal class GlassLayer {
     // Below the backdrop, a small copy of the ambient (blurred) backdrop. Only for live glass
     // that isn't rotated: a snapshot has none, and the copy is axis-aligned.
     hasAmbient = false
-    if (shader != null && snapshot == null && cap != null && toScreen.rectStaysRect()) {
+    if (wantAmbient && snapshot == null && cap != null && toScreen.rectStaysRect()) {
       box.set(-margin, -margin, w + margin, h + margin)
       toScreen.mapRect(box)
       cap.root.getLocationOnScreen(rootScreen)
