@@ -83,8 +83,13 @@ def canvas_image(path, layout):
     return np.asarray(out, dtype=np.float32), (sx + sy) / 2
 
 
+RIM_IN_DP = 2  # the edge band: this far inside the shape...
+RIM_OUT_DP = 5  # ...to this far outside it (the shadow)
+
+
 def regions(layout):
-    """(scene, shape, weight, y0, y1, x0, x1) in resampled pixels, for every glass shape."""
+    """(scene, shape, weight, y0, y1, x0, x1, rim) in resampled pixels, for every glass shape.
+    rim is a boolean mask (region-sized) of the edge band around the shape."""
     pad = SHAPE_PAD_DP
     for cell in layout["cells"]:
         for shape in layout["shapes"]:
@@ -92,7 +97,22 @@ def regions(layout):
             y0 = cell["top"] + shape["top"] - pad
             x1 = x0 + shape["width"] + 2 * pad
             y1 = y0 + shape["height"] + 2 * pad
-            yield cell["scene"], shape["name"], cell.get("weight", 1.0), int(y0 * SCALE), int(y1 * SCALE), int(x0 * SCALE), int(x1 * SCALE)
+            Y0, Y1, X0, X1 = int(y0 * SCALE), int(y1 * SCALE), int(x0 * SCALE), int(x1 * SCALE)
+            yield cell["scene"], shape["name"], cell.get("weight", 1.0), Y0, Y1, X0, X1, rim_mask(shape, Y1 - Y0, X1 - X0)
+
+
+def rim_mask(shape, h, w):
+    """Pixels within the edge band of a rounded rect (circular corners are close enough)."""
+    W, H = shape["width"], shape["height"]
+    r = min(W, H) / 2 if shape["radius"] < 0 else min(shape["radius"], min(W, H) / 2)
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    # dp coordinates relative to the shape's centre
+    px = (xs + 0.5) / SCALE - SHAPE_PAD_DP - W / 2
+    py = (ys + 0.5) / SCALE - SHAPE_PAD_DP - H / 2
+    qx = np.abs(px) - W / 2 + r
+    qy = np.abs(py) - H / 2 + r
+    d = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
+    return (d > -RIM_IN_DP) & (d < RIM_OUT_DP)
 
 
 def compare(ios_path, android_path, layout=None):
@@ -103,8 +123,12 @@ def compare(ios_path, android_path, layout=None):
     diff = np.abs(a - b).mean(axis=2)
     scenes = {}
     total = weights = 0.0
-    for scene, shape, weight, y0, y1, x0, x1 in regions(layout):
-        err = float(diff[y0:y1, x0:x1].mean())
+    rim_w = layout.get("rimWeight", 0.0)
+    for scene, shape, weight, y0, y1, x0, x1, rim in regions(layout):
+        region = diff[y0:y1, x0:x1]
+        # The whole shape, plus its edge band counted extra: over a plain background the rim
+        # and shadow are all that make glass visible, and they are only a few pixels wide.
+        err = float((region.mean() + rim_w * region[rim].mean()) / (1 + rim_w))
         scenes.setdefault(scene, {})[shape] = round(err, 2)
         total += err * weight
         weights += weight

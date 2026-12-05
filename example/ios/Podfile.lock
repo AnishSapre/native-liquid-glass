@@ -37,6 +37,29 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - NativeLiquidGlass (0.1.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - NativeSegmentedControl (0.1.1):
     - hermes-engine
     - RCTRequired
@@ -1919,6 +1942,7 @@ DEPENDENCIES:
   - glog (from `build/rndeps-facades/glog`)
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - NativeGlassButton (from `../node_modules/native-glass-button`)
+  - NativeLiquidGlass (from `../node_modules/native-liquid-glass`)
   - NativeSegmentedControl (from `../node_modules/native-segmented-control`)
   - NativeSlider (from `../node_modules/native-slider`)
   - NativeTabBar (from `../node_modules/native-tab-bar`)
@@ -2022,6 +2046,8 @@ EXTERNAL SOURCES:
     :tag: hermes-v260318099.0.5
   NativeGlassButton:
     :path: "../node_modules/native-glass-button"
+  NativeLiquidGlass:
+    :path: "../node_modules/native-liquid-glass"
   NativeSegmentedControl:
     :path: "../node_modules/native-segmented-control"
   NativeSlider:
@@ -2198,9 +2224,10 @@ SPEC CHECKSUMS:
   glog: 3cf7cb46f743c4bc758ae3e6d9c15bd1b4cfd6d4
   hermes-engine: 79484fc4e58f328d01b9339ef899ca633d3702ee
   NativeGlassButton: 0cb4f66c5d618247c14f2e4bbcda5bdc5f201027
-  NativeSegmentedControl: 0194d2b8f79e69cc791381f5e61b29c3ae403118
-  NativeSlider: adfa032936319accb78bdf78c76683d314cab1bc
-  NativeTabBar: 957bb91baad00b629b4f100237fc8d7acdcd45a1
+  NativeLiquidGlass: fbb4d2ca8540c596497a42ee0b07b2df276b31f7
+  NativeSegmentedControl: fbfb57660cb15cbc16fb8f379d0df6953f43421f
+  NativeSlider: 38f072531fcaabb4c6a79ff891e3573494e3554d
+  NativeTabBar: b1d497723f339fe8fda8995d43d6d4cd961ef3eb
   RCT-Folly: 82921e585c0400eda46fac1068297aa9dfb035e4
   RCTDeprecation: c62b9b3fbf0d26b76755f3ebd1c913a4fb469dde
   RCTRequired: d0563e2484633b657976195f0543e180133afd3a

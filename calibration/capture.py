@@ -56,11 +56,12 @@ def capture_ios(path, dark=None, device=None, settle=6.0):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     url = canvas_url(dark)
     if device:
-        subprocess.run(
-            ["xcrun", "devicectl", "device", "process", "launch", "--device", device,
-             "--terminate-existing", "--payload-url", url, IOS_BUNDLE],
-            check=True, capture_output=True,
-        )
+        launch = ["xcrun", "devicectl", "device", "process", "launch", "--device", device,
+                  "--terminate-existing", "--payload-url", url, IOS_BUNDLE]
+        # A relaunch right after the old process exits sometimes loses track of the new one.
+        if subprocess.run(launch, capture_output=True).returncode != 0:
+            time.sleep(2)
+            subprocess.run(launch, check=True, capture_output=True)
         time.sleep(settle)
         subprocess.run(
             ["xcrun", "devicectl", "device", "capture", "screenshot", "--device", device, "--destination", os.path.abspath(path)],

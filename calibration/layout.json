@@ -1,19 +1,89 @@
 {
   "_comment": "Mirror of example/Calibration.tsx (dp). Keep the two in step.",
-  "canvas": { "width": 360, "height": 434 },
+  "canvas": {
+    "width": 360,
+    "height": 572
+  },
   "markerSize": 10,
   "cells": [
-    { "scene": "stripes",  "left": 6,   "top": 14,  "weight": 1.0 },
-    { "scene": "spectrum", "left": 184, "top": 14,  "weight": 1.0 },
-    { "scene": "checker",  "left": 6,   "top": 152, "weight": 1.0 },
-    { "scene": "text",     "left": 184, "top": 152, "weight": 0.5 },
-    { "scene": "blobs",    "left": 6,   "top": 290, "weight": 1.0 },
-    { "scene": "dark",     "left": 184, "top": 290, "weight": 1.0 }
+    {
+      "scene": "stripes",
+      "left": 6,
+      "top": 14,
+      "weight": 1.0
+    },
+    {
+      "scene": "spectrum",
+      "left": 184,
+      "top": 14,
+      "weight": 1.0
+    },
+    {
+      "scene": "checker",
+      "left": 6,
+      "top": 152,
+      "weight": 1.0
+    },
+    {
+      "scene": "text",
+      "left": 184,
+      "top": 152,
+      "weight": 0.5
+    },
+    {
+      "scene": "blobs",
+      "left": 6,
+      "top": 290,
+      "weight": 1.0
+    },
+    {
+      "scene": "dark",
+      "left": 184,
+      "top": 290,
+      "weight": 1.0
+    },
+    {
+      "scene": "plain",
+      "left": 6,
+      "top": 428,
+      "weight": 1.5
+    },
+    {
+      "scene": "white",
+      "left": 184,
+      "top": 428,
+      "weight": 1.0
+    }
   ],
-  "cell": { "width": 170, "height": 130 },
+  "cell": {
+    "width": 170,
+    "height": 130
+  },
   "shapes": [
-    { "name": "capsule", "left": 12, "top": 12, "width": 146, "height": 44, "radius": -1 },
-    { "name": "circle",  "left": 12, "top": 70, "width": 48,  "height": 48, "radius": -1 },
-    { "name": "rounded", "left": 72, "top": 70, "width": 86,  "height": 48, "radius": 14 }
-  ]
+    {
+      "name": "capsule",
+      "left": 12,
+      "top": 12,
+      "width": 146,
+      "height": 44,
+      "radius": -1
+    },
+    {
+      "name": "circle",
+      "left": 12,
+      "top": 70,
+      "width": 48,
+      "height": 48,
+      "radius": -1
+    },
+    {
+      "name": "rounded",
+      "left": 72,
+      "top": 70,
+      "width": 86,
+      "height": 48,
+      "radius": 14
+    }
+  ],
+  "rimWeight": 3.0
 }

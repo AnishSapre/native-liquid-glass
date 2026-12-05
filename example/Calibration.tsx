@@ -10,14 +10,16 @@ import { GlassView, getGlassTuning, setGlassTuning } from 'native-liquid-glass'
  * Magenta squares mark the canvas corners; the scripts find them to crop and scale each
  * screenshot to the canvas, whatever the device's size and density.
  */
-export const CANVAS = { width: 360, height: 434 }
+export const CANVAS = { width: 360, height: 572 }
 const MARK = 10
 const CELL = { width: 170, height: 130 }
 const GAP = 8
 const PAD_X = 6
 const PAD_Y = 14
 
-export const SCENES = ['stripes', 'spectrum', 'checker', 'text', 'blobs', 'dark'] as const
+// 'plain' shows the page colour (light or dark with the scheme): glass over a plain screen,
+// like a tab bar, where only the rim and shadow make it visible.
+export const SCENES = ['stripes', 'spectrum', 'checker', 'text', 'blobs', 'dark', 'plain', 'white'] as const
 type Scene = (typeof SCENES)[number]
 
 function cellOrigin(i: number) {
@@ -88,6 +90,10 @@ function Backdrop({ scene }: { scene: Scene }) {
           ))}
         </View>
       )
+    case 'plain':
+      return null
+    case 'white':
+      return <View style={[styles.fill, { backgroundColor: '#fff' }]} />
     case 'dark':
       return (
         <Bands n={16} color={i => `rgb(${i * 4}, ${i * 4}, ${i * 5})`}>
